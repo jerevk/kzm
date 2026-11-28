@@ -1,6 +1,6 @@
 import * as vm from 'node:vm';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
-import worker,{processPush} from '../src/worker.js';import {fresh,rawSnapshot,ADMIN_PASSWORD,USER_PASSWORD} from './helpers.mjs';
+import worker,{processPush,liveStaleCheck} from '../src/worker.js';import {fresh,rawSnapshot,ADMIN_PASSWORD,USER_PASSWORD} from './helpers.mjs';
 import {scorePick,cycleFor,rank,normalize} from '../src/rules.js';import {passwordHash} from '../src/auth.js';import {prepareSnapshot} from '../scripts/prepare-data.mjs';import {mapMatches,syncFootball,shouldPollFixture,testEspnSource,parseRezultatiLive,scheduleWindow} from '../src/football.js';
 const tests=[];const check=(name,fn)=>test(name,fn);
 check('Scoring preserves home/away/draw/double rules',()=>{assert.equal(scorePick(3,true,2,1),3);assert.equal(scorePick(3,true,1,1),0);assert.equal(scorePick(3,true,0,1),0);assert.equal(scorePick(3,false,1,2),4);assert.equal(scorePick(3,false,1,1),1);assert.equal(scorePick(3,false,2,1),0);assert.equal(scorePick(3,false,1,2,true),8);assert.equal(scorePick(3,false,null,null),null);});
@@ -372,7 +372,10 @@ check('ESPN can finalize a match and close its live polling even when football-d
  const r=await syncFootball(x.env,false);assert.equal(r.source,'ESPN');
  const row=x.env.DB.sqlite.prepare("SELECT home_score,away_score,status FROM fixtures WHERE id='f1'").get();assert.equal(row.home_score,2);assert.equal(row.away_score,1);assert.equal(row.status,'FINISHED');
  assert(x.env.DB.sqlite.prepare("SELECT value FROM meta WHERE key='live-terminal:f1'").get());
- const second=await syncFootball(x.env,false);assert.equal(second.skipped,true);assert.equal(second.mode,'idle');
+ // Rechecked for 10 minutes after the final whistle (throttled right now), then polling stops for good.
+ const second=await syncFootball(x.env,false);assert.equal(second.skipped,true);assert.equal(second.mode,'throttled');
+ x.env.DB.sqlite.exec("UPDATE meta SET value=unixepoch()-601 WHERE key='live-terminal:f1';UPDATE meta SET value=unixepoch()-60 WHERE key='last_live_poll';");
+ const third=await syncFootball(x.env,false);assert.equal(third.skipped,true);assert.equal(third.mode,'idle');
 }finally{globalThis.fetch=old;x.env.DB.close();}});
 
 check('Football-data backoff does not block ESPN live updates',async()=>{const x=await fresh();const old=globalThis.fetch;const urls=[];try{
@@ -808,4 +811,38 @@ check('A failed goal push is retried next run, sent once, with a stable idempote
  assert.match(sent[0].idempotency_key,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
  await processPush(x.env);
  assert.equal(sent.length,1,'not sent twice');
+}finally{globalThis.fetch=old;x.env.DB.close();}});
+
+check('Phone live pulses that have nothing to do write nothing to the database',async()=>{const x=await fresh();const old=globalThis.fetch;let calls=0;try{
+ x.env.DB.sqlite.exec("UPDATE fixtures SET api_id=99,kickoff=unixepoch()-600,status='IN_PLAY',home_score=0,away_score=0,manual_score=0 WHERE id='f1';INSERT INTO meta(key,value) VALUES('last_live_poll',unixepoch()-5) ON CONFLICT(key) DO UPDATE SET value=excluded.value;");
+ globalThis.fetch=async()=>{calls++;throw new Error('no fetch expected');};
+ const changes=()=>x.env.DB.sqlite.prepare('SELECT total_changes() AS n').get().n;
+ const before=changes();
+ for(let i=0;i<5;i++){const r=await x.call('/live/pulse',{cookie:x.userCookie,body:{}});assert.equal(r.status,200);assert.equal(r.data.mode,'throttled');}
+ assert.equal(changes(),before,'throttled pulses must not write');assert.equal(calls,0);
+ x.env.DB.sqlite.exec("UPDATE meta SET value=unixepoch()-30 WHERE key='last_live_poll';INSERT INTO meta(key,value) VALUES('sync_lease',unixepoch()+60) ON CONFLICT(key) DO UPDATE SET value=excluded.value;");
+ const busyBefore=changes();const busy=await x.call('/live/pulse',{cookie:x.userCookie,body:{}});assert.equal(busy.data.mode,'busy');assert.equal(changes(),busyBefore,'a pulse during another sync must not write');assert.equal(calls,0);
+}finally{globalThis.fetch=old;x.env.DB.close();}});
+
+check('A wrong early final score is corrected within 10 minutes of the final whistle',async()=>{const x=await fresh();const old=globalThis.fetch;try{
+ x.env.DB.sqlite.exec("UPDATE fixtures SET api_id=99,kickoff=unixepoch()-6000,status='FINISHED',home_score=1,away_score=0,manual_score=0 WHERE id='f1';INSERT INTO meta(key,value) VALUES('live-terminal:f1',unixepoch()-120);");
+ globalThis.fetch=async url=>{if(!String(url).includes('site.api.espn.com'))throw new Error('offline');return Response.json({events:[{competitions:[{competitors:[{homeAway:'home',score:'1',team:{displayName:'Klub 1'}},{homeAway:'away',score:'1',team:{displayName:'Klub 2'}}],status:{type:{name:'STATUS_FULL_TIME',state:'post',completed:true}}}]}]});};
+ const firstSeen=x.env.DB.sqlite.prepare("SELECT value FROM meta WHERE key='live-terminal:f1'").get().value;
+ const r=await syncFootball(x.env,false);assert.equal(r.mode,'live-active');
+ const row=x.env.DB.sqlite.prepare("SELECT home_score,away_score,status FROM fixtures WHERE id='f1'").get();assert.deepEqual({...row},{home_score:1,away_score:1,status:'FINISHED'});
+ assert.equal(x.env.DB.sqlite.prepare("SELECT value FROM meta WHERE key='live-terminal:f1'").get().value,firstSeen,'repeated finals do not extend the recheck window');
+}finally{globalThis.fetch=old;x.env.DB.close();}});
+
+check('Admins get one push when live scores stall for 10 minutes, and none while they flow',async()=>{const x=await fresh();const old=globalThis.fetch;const sent=[];try{
+ x.env.ONESIGNAL_APP_ID='app-test';x.env.ONESIGNAL_API_KEY='key-test';
+ globalThis.fetch=async(url,opts)=>{sent.push(JSON.parse(opts.body));return Response.json({id:'msg-'+sent.length});};
+ x.env.DB.sqlite.exec("UPDATE fixtures SET kickoff=unixepoch()-1500,status='IN_PLAY',manual_score=0 WHERE id='f1';INSERT INTO meta(key,value) VALUES('last_sync',unixepoch()-120) ON CONFLICT(key) DO UPDATE SET value=excluded.value;");
+ assert.equal((await liveStaleCheck(x.env)).stale,false);assert.equal(sent.length,0);
+ x.env.DB.sqlite.exec("UPDATE meta SET value=unixepoch()-720 WHERE key='last_sync';");
+ const r=await liveStaleCheck(x.env);assert.equal(r.stale,true);assert.equal(r.minutes,12);
+ assert.equal(sent.length,1);assert.match(sent[0].headings.en,/Live rezultati kasne/);
+ const admins=x.env.DB.sqlite.prepare('SELECT id FROM players WHERE is_admin=1').all().map(p=>p.id);assert.deepEqual(sent[0].include_aliases.external_id,admins);assert(!admins.includes(x.userId));
+ await liveStaleCheck(x.env);assert.equal(sent.length,1,'one push per stall, not one per minute');
+ x.env.DB.sqlite.exec("UPDATE fixtures SET status='FINISHED',home_score=1,away_score=0 WHERE id='f1';");
+ assert.equal((await liveStaleCheck(x.env)).stale,false,'finished matches are not stale');
 }finally{globalThis.fetch=old;x.env.DB.close();}});

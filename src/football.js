@@ -13,6 +13,10 @@ const LIVE_WINDOW_SECONDS=3*60*60; // Includes stoppage and extra time, plus a b
 const SCHEDULE_REFRESH_SECONDS=24*60*60;
 export const scheduleWindow=timestamp=>new Date(timestamp*1000).getUTCHours()===6;
 const LIVE_MIN_INTERVAL_SECONDS=20;
+// Keep checking a finished match for 10 minutes, so a wrong early "finished" score can still be corrected.
+export const FINAL_RECHECK_SECONDS=10*60;
+// A fixture is still polled until its final result is at least FINAL_RECHECK_SECONDS old.
+const STILL_POLLED=(alias,nowParam='?')=>`NOT EXISTS(SELECT 1 FROM meta m WHERE m.key='live-terminal:'||${alias}.id AND CAST(m.value AS INTEGER)<${nowParam})`;
 const TERMINAL_STATUSES=['FINISHED','AWARDED','POSTPONED','CANCELLED'];
 
 function teamKey(s){
@@ -219,7 +223,7 @@ export async function sourceRaceData(env){
  await ensureSourceRace(env);
  const now=Math.floor(Date.now()/1000);
  const rows=(await env.DB.prepare('SELECT * FROM source_race ORDER BY observed_at DESC,id DESC LIMIT 250').all()).results;
- const active=(await env.DB.prepare(`SELECT COUNT(*) AS n FROM fixtures WHERE manual_score=0 AND kickoff IS NOT NULL AND kickoff<=? AND kickoff>=? AND NOT EXISTS(SELECT 1 FROM meta m WHERE m.key='live-terminal:'||fixtures.id)`).bind(now,now-LIVE_WINDOW_SECONDS).first())?.n||0;
+ const active=(await env.DB.prepare(`SELECT COUNT(*) AS n FROM fixtures WHERE manual_score=0 AND kickoff IS NOT NULL AND kickoff<=? AND kickoff>=? AND ${STILL_POLLED('fixtures')}`).bind(now,now-LIVE_WINDOW_SECONDS,now-FINAL_RECHECK_SECONDS).first())?.n||0;
  const errs=await env.DB.batch([
   env.DB.prepare("SELECT value FROM meta WHERE key='source_race_espn_error'"),
   env.DB.prepare("SELECT value FROM meta WHERE key='source_race_rezultati_error'")
@@ -260,8 +264,8 @@ async function activeFixtures(s,now){
   FROM fixtures f JOIN teams h ON h.id=f.home_id JOIN teams a ON a.id=f.away_id
   WHERE f.manual_score=0 AND f.kickoff IS NOT NULL
     AND f.kickoff<=? AND f.kickoff>=?
-    AND NOT EXISTS(SELECT 1 FROM meta m WHERE m.key='live-terminal:'||f.id)
-  ORDER BY f.kickoff,f.api_id`,now,now-LIVE_WINDOW_SECONDS).all()).results;
+    AND ${STILL_POLLED('f')}
+  ORDER BY f.kickoff,f.api_id`,now,now-LIVE_WINDOW_SECONDS,now-FINAL_RECHECK_SECONDS).all()).results;
  return rows.filter(f=>shouldPollFixture(f,now));
 }
 
@@ -285,7 +289,8 @@ async function applyLiveRows(env,s,rows,source){
    WHERE id=? AND manual_score=0`,hs,as,hs,hs,as,as,status,status,status,row.fixture_id));
   const terminal=TERMINAL_STATUSES.includes(status)&&(!(status==='FINISHED'||status==='AWARDED')||(hs!==null&&as!==null));
   const key='live-terminal:'+row.fixture_id;
-  if(terminal)ops.push(s('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',key,String(row.observed_at||Math.floor(Date.now()/1000))));
+  // Keep the first time the final was seen, so repeated "finished" reads do not extend the recheck window.
+  if(terminal)ops.push(s('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO NOTHING',key,String(row.observed_at||Math.floor(Date.now()/1000))));
   else ops.push(s('DELETE FROM meta WHERE key=?',key));
   const minuteKey='live-minute:'+row.fixture_id;
   if(status==='IN_PLAY'&&Number.isInteger(row.live_minute)){
@@ -303,8 +308,26 @@ async function applyLiveRows(env,s,rows,source){
  return new Set(useful.map(x=>String(x.fixture_id)));
 }
 
+// One read that decides whether an automatic sync has any work. Phones call this every 15s during matches,
+// so the common answers (nothing live, fetched under 20s ago, another sync running) must not write.
+async function automaticSyncGate(s,now){
+ const g=await s(`SELECT
+   (SELECT value FROM meta WHERE key='last_schedule_sync') AS schedule,
+   (SELECT value FROM meta WHERE key='last_live_poll') AS poll,
+   (SELECT value FROM meta WHERE key='sync_lease') AS lease,
+   (SELECT COUNT(*) FROM fixtures f WHERE f.manual_score=0 AND f.kickoff IS NOT NULL AND f.kickoff<=? AND f.kickoff>=? AND ${STILL_POLLED('f')}) AS active`,
+   now,now-LIVE_WINDOW_SECONDS,now-FINAL_RECHECK_SECONDS).first();
+ const scheduleDue=scheduleWindow(now)&&(!g?.schedule||now-Number(g.schedule)>=SCHEDULE_REFRESH_SECONDS-3600);
+ if(scheduleDue)return null;
+ if(!Number(g?.active))return {ok:true,mode:'idle',skipped:true,fixtures:0,lastSync:null,notice:'Nema utakmica koje su trenutno u vremenu igranja; vanjski live izvori nisu pozvani.'};
+ if(g.poll&&now-Number(g.poll)<LIVE_MIN_INTERVAL_SECONDS)return {ok:true,mode:'throttled',skipped:true,fixtures:Number(g.active),lastSync:Number(g.poll)};
+ if(Number(g.lease||0)>=now)return {ok:true,mode:'busy',skipped:true,fixtures:Number(g.active),lastSync:g.poll?Number(g.poll):null};
+ return null;
+}
+
 export async function syncFootball(env,manual=false){
  const db=env.DB,now=Math.floor(Date.now()/1000),s=(sql,...a)=>db.prepare(sql).bind(...a);
+ if(!manual){const skip=await automaticSyncGate(s,now);if(skip)return skip;}
  await s("INSERT OR IGNORE INTO meta(key,value) VALUES('sync_lease','0')").run();
  const lease=await s("UPDATE meta SET value=? WHERE key='sync_lease' AND CAST(value AS INTEGER)<? RETURNING value",String(now+90),now).first();
  assert(lease,'Sinkronizacija vec traje.');

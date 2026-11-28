@@ -98,6 +98,23 @@ export async function processPush(env){
  }
  return {ok:true,configured:true};
 }
+// Live scores stalled: a match kicked off 10+ minutes ago, is not finished, and no source has delivered
+// a score for 10+ minutes. Logged every minute while it lasts; admins get one push per stall.
+const LIVE_STALE_SECONDS=10*60;
+export async function liveStaleCheck(env){
+ const ts=now(),x=await first(env,`SELECT
+   (SELECT COUNT(*) FROM fixtures WHERE manual_score=0 AND kickoff IS NOT NULL AND kickoff<=? AND kickoff>=? AND status NOT IN('FINISHED','AWARDED','POSTPONED','CANCELLED')) AS live,
+   (SELECT value FROM meta WHERE key='last_sync') AS last`,ts-LIVE_STALE_SECONDS,ts-3*3600);
+ const last=Number(x?.last||0);
+ if(!Number(x?.live)||ts-last<LIVE_STALE_SECONDS)return {stale:false};
+ const minutes=last?Math.floor((ts-last)/60):null;
+ console.warn('KZM live scores stale',{liveFixtures:Number(x.live),minutesSinceUpdate:minutes});
+ if(pushConfigured(env)){
+  const admins=(await all(env,'SELECT id FROM players WHERE is_admin=1')).map(r=>r.id);
+  await pushEvent(env,'push:live-stale:'+last,admins,'⚠️ Live rezultati kasne',(minutes===null?'Još nema nijednog rezultata uživo.':'Nema novih rezultata već '+minutes+' min.')+' Provjeri admin panel ili unesi rezultat ručno.');
+ }
+ return {stale:true,minutes};
+}
 const registrationRequestKey=id=>'registration:request:'+String(id);
 const registrationSlotKey=id=>'registration:slot:'+String(id);
 function parseRegistration(value,id=''){
@@ -517,7 +534,8 @@ export default {
  }},
  async scheduled(event,env,ctx){ctx.waitUntil((async()=>{
  await env.DB.batch([stmt(env,'DELETE FROM sessions WHERE expires_at<=unixepoch()'),stmt(env,'DELETE FROM rate_limits WHERE expires_at<=unixepoch()')]);
- try{await syncFootball(env,false);}catch{/* last_sync_error is persisted, no secrets in logs */}
+ try{await syncFootball(env,false);}catch(e){/* last_sync_error is persisted too */console.error('KZM cron sync failed',String(e?.message||e).slice(0,200));}
+ try{await liveStaleCheck(env);}catch(e){console.error('KZM live stale check failed',String(e?.message||e).slice(0,200));}
  try{await activateApprovedRegistrations(env);}catch{/* odobrena registracija ce se ponovno provjeriti na sljedecem cron prolazu ili loginu */}
  if(pushConfigured(env))try{await processPush(env);}catch(e){/* push se ponavlja na sljedecem cron prolazu; kljucevi se ne ispisuju */console.error('KZM push run failed',String(e?.message||e).slice(0,200));}
  })());}
