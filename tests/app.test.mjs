@@ -711,9 +711,9 @@ check('Successful pick saves produce no failure log and malformed requests remai
 
 check('Installed Chrome app checks published version on open and resume without touching stored picks',async()=>{
  const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
- const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
- const checker=scripts.find(x=>x.includes('kzm-version-check'));
- assert(checker,'Auto-update script should be embedded in the HTML document');
+ const checker=fs.readFileSync(new URL('../public/js/version-check.js',import.meta.url),'utf8');
+ assert(checker.includes('kzm-version-check'),'Auto-update script should live in public/js/version-check.js');
+ assert(html.includes('<script src="/js/version-check.js" defer></script>'),'HTML should load the auto-update script');
  assert(html.includes('app.js?v=20261127-fast-mobile1'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
@@ -742,4 +742,15 @@ check('Installed Chrome app checks published version on open and resume without 
  assert.equal(storageWrite,1);
  assert.equal(html.includes('localStorage.clear()'),false);
  assert.equal(html.includes('sessionStorage.clear()'),false);
+});
+
+check('No inline scripts while the CSP blocks them, so theme and auto-update actually run',()=>{
+ const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const headers=fs.readFileSync(new URL('../public/_headers',import.meta.url),'utf8');
+ const scriptSrc=(headers.match(/script-src([^;]*)/)||[])[1]||'';
+ if(scriptSrc.includes("'unsafe-inline'"))return;
+ const inline=[...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].filter(m=>!/\ssrc=/.test(m[1]||'')&&m[2].trim());
+ assert.equal(inline.length,0,'index.html has inline <script> blocks that the CSP will block');
+ assert.equal(/\son[a-z]+=/i.test(html),false,'index.html has inline event handlers that the CSP will block');
+ assert(html.includes('<script src="/js/theme.js"></script>'),'Theme script must load before paint without defer');
 });
