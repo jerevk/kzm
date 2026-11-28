@@ -774,3 +774,38 @@ check('Read requests do not rewrite round deadlines',async()=>{
   assert.equal(x.env.DB.sqlite.prepare('SELECT deadline FROM rounds WHERE number=10').get().deadline,future);
  }finally{x.env.DB.close();}
 });
+
+async function pushScenario(){
+ const x=await fresh();
+ x.env.ONESIGNAL_APP_ID='test-app';x.env.ONESIGNAL_API_KEY='test-key';
+ await x.call('/pick',{cookie:x.userCookie,body:{round:1,teamId:'t1',double:true}});
+ x.env.DB.sqlite.exec("UPDATE rounds SET deadline=unixepoch()+86400 WHERE number<>1;UPDATE rounds SET deadline=unixepoch()-1 WHERE number=1;UPDATE fixtures SET kickoff=unixepoch()-60,home_score=0,away_score=0,status='IN_PLAY' WHERE id='f1';");
+ return x;
+}
+
+check('A goal push with no subscribed target does not block later reminder pushes',async()=>{const x=await pushScenario();const old=globalThis.fetch;const sent=[];try{
+ globalThis.fetch=async(url,opts={})=>{const body=JSON.parse(opts.body);sent.push(body);return body.headings.en.includes('zabio')?Response.json({id:'',errors:['All included players are not subscribed']}):Response.json({id:'push-'+sent.length});};
+ await processPush(x.env);await processPush(x.env);assert.equal(sent.length,0);
+ x.env.DB.sqlite.exec("UPDATE fixtures SET home_score=1 WHERE id='f1';UPDATE rounds SET deadline=unixepoch()+3600 WHERE number=2;");
+ await processPush(x.env);
+ assert(sent.some(b=>/zabio/.test(b.headings.en)),'goal push attempted');
+ assert(sent.some(b=>/Kolo 2/.test(b.headings.en)),'reminder still sent after the failed goal push');
+ const goals=sent.filter(b=>/zabio/.test(b.headings.en)).length;
+ await processPush(x.env);
+ assert.equal(sent.filter(b=>/zabio/.test(b.headings.en)).length,goals,'no-subscriber goal push is not retried forever');
+}finally{globalThis.fetch=old;x.env.DB.close();}});
+
+check('A failed goal push is retried next run, sent once, with a stable idempotency key',async()=>{const x=await pushScenario();const old=globalThis.fetch;const sent=[];let fail=true;try{
+ globalThis.fetch=async(url,opts={})=>{const body=JSON.parse(opts.body);assert(opts.signal,'push request has a timeout signal');if(fail){fail=false;throw new Error('network down');}sent.push(body);return Response.json({id:'push-'+sent.length});};
+ await processPush(x.env);await processPush(x.env);fail=false;assert.equal(sent.length,0);
+ fail=true;
+ x.env.DB.sqlite.exec("UPDATE fixtures SET home_score=1 WHERE id='f1'");
+ await processPush(x.env);
+ assert.equal(sent.length,0,'first attempt failed without throwing');
+ await processPush(x.env);
+ assert.equal(sent.length,1,'goal push retried on the next run');
+ assert.match(sent[0].headings.en,/Klub 1 je zabio/);
+ assert.match(sent[0].idempotency_key,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+ await processPush(x.env);
+ assert.equal(sent.length,1,'not sent twice');
+}finally{globalThis.fetch=old;x.env.DB.close();}});

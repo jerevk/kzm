@@ -18,14 +18,30 @@ function pickFailureInfo(error){
  return {status:500,reason:'Greska posluzitelja pri spremanju odabira.'};
 }
 
-async function pushClaim(env,key){const r=await stmt(env,'INSERT OR IGNORE INTO meta(key,value) VALUES(?,?)',key,'sending').run();return Number(r.meta?.changes||0)>0;}
+// A claim is 'sending:<unix time>'. A claim left behind by a Worker that died mid-send expires after
+// PUSH_CLAIM_TTL seconds; the OneSignal idempotency key makes the retry safe from duplicates.
+const PUSH_CLAIM_TTL=300;
+async function pushClaim(env,key){const ts=now();await stmt(env,"DELETE FROM meta WHERE key=? AND value LIKE 'sending:%' AND CAST(substr(value,9) AS INTEGER)<?",key,ts-PUSH_CLAIM_TTL).run();const r=await stmt(env,'INSERT OR IGNORE INTO meta(key,value) VALUES(?,?)',key,'sending:'+ts).run();return Number(r.meta?.changes||0)>0;}
 async function pushDone(env,key,value='sent'){await stmt(env,'UPDATE meta SET value=? WHERE key=?',value,key).run();}
-async function pushRelease(env,key){await stmt(env,"DELETE FROM meta WHERE key=? AND value='sending'",key).run();}
+async function pushRelease(env,key){await stmt(env,"DELETE FROM meta WHERE key=? AND value LIKE 'sending%'",key).run();}
 async function allActivePlayerIds(env){return (await all(env,'SELECT id FROM players WHERE active=1')).map(x=>x.id);}
 async function roundFinished(env,n){const x=await first(env,"SELECT COUNT(*) AS total,SUM(CASE WHEN status IN('FINISHED','AWARDED') AND home_score IS NOT NULL AND away_score IS NOT NULL THEN 1 ELSE 0 END) AS done FROM fixtures WHERE round_no=?",n);return Number(x?.total||0)>=10&&Number(x?.done||0)===Number(x?.total||0);}
 async function roundWinners(env,n){const rows=await all(env,'SELECT player_id,player_name,points FROM pick_scores WHERE round_no=? AND points IS NOT NULL',n);if(!rows.length)return null;const max=Math.max(...rows.map(x=>Number(x.points)));return {points:max,rows:rows.filter(x=>Number(x.points)===max)};}
 async function cycleWinners(env,cycle){const c=scopeRange(String(cycle));const rows=rank(await all(env,`SELECT u.id,u.name,u.active,COALESCE(SUM(s.points),0) AS points FROM players u LEFT JOIN pick_scores s ON s.player_id=u.id AND s.round_no BETWEEN ? AND ? WHERE u.active=1 GROUP BY u.id,u.name,u.active`,c.from,c.to));const win=rows.filter(x=>x.place===1);return win.length?{points:Number(win[0].points),rows:win}:null;}
-async function pushEvent(env,key,ids,title,message){if(!ids.length){await stmt(env,"INSERT OR IGNORE INTO meta(key,value) VALUES(?,'none')",key).run();return;}if(!await pushClaim(env,key))return;try{await pushSend(env,ids,title,message,key);await pushDone(env,key);}catch(e){await pushRelease(env,key);throw e;}}
+// Returns true when the send failed and should be retried on the next run. Never throws, so one
+// failed notification cannot block the reminders, locks and winner pushes that follow it.
+async function pushEvent(env,key,ids,title,message){
+ if(!ids.length){await stmt(env,"INSERT OR IGNORE INTO meta(key,value) VALUES(?,'none')",key).run();return false;}
+ if(!await pushClaim(env,key))return false;
+ try{await pushSend(env,ids,title,message,key);await pushDone(env,key);return false;}
+ catch(e){
+  // OneSignal accepted the request but nobody targeted has an active subscription: nothing to retry.
+  if(e instanceof AppError&&e.status===409){await pushDone(env,key,'no-subscribers');return false;}
+  await pushRelease(env,key);
+  console.error('KZM push failed',key,String(e?.message||e).slice(0,200));
+  return true;
+ }
+}
 const matchStateKey=id=>'push:matchstate:'+String(id);
 const scoreNo=v=>v===null||v===undefined||v===''?0:Number(v);
 function pointsLabel(v){const n=Number(v||0);return n===1?'1 bod':(n>=2&&n<=4?n+' boda':n+' bodova');}
@@ -36,6 +52,9 @@ async function saveMatchPushState(env,key,state){await stmt(env,'INSERT INTO met
 async function processMatchPush(env){
  const ts=now(),fixtures=await all(env,`SELECT f.id,f.round_no,f.home_id,f.away_id,f.kickoff,f.home_score,f.away_score,f.status,h.name AS home_name,a.name AS away_name FROM fixtures f JOIN teams h ON h.id=f.home_id JOIN teams a ON a.id=f.away_id WHERE f.kickoff IS NOT NULL AND f.kickoff<=? AND f.kickoff>=? AND f.status NOT IN('POSTPONED','SUSPENDED','CANCELLED') ORDER BY f.kickoff,f.id`,ts,ts-6*3600);
  for(const f of fixtures){
+  // If any send fails, leave this match's saved state alone so the next run retries it.
+  // Already-sent events keep their keys and are not sent twice.
+  let retry=false;const send=async(...a)=>{if(await pushEvent(env,...a))retry=true;};
   const key=matchStateKey(f.id),row=await first(env,'SELECT value FROM meta WHERE key=?',key),current={h:scoreNo(f.home_score),a:scoreNo(f.away_score),status:String(f.status||'SCHEDULED').toUpperCase(),seq:0};
   if(!row){await saveMatchPushState(env,key,current);continue;}
   let prev;try{prev=JSON.parse(row.value||'{}');}catch{prev={};}
@@ -43,12 +62,13 @@ async function processMatchPush(env){
   const homeUp=current.h>prev.h,awayUp=current.a>prev.a,finalNow=['FINISHED','AWARDED'].includes(current.status),wasFinal=['FINISHED','AWARDED'].includes(prev.status);
   if(!homeUp&&!awayUp&&!(finalNow&&!wasFinal)){if(current.h!==prev.h||current.a!==prev.a||current.status!==prev.status)await saveMatchPushState(env,key,{...current,seq:prev.seq});continue;}
   const pickers=await matchPickers(env,f);let seq=prev.seq;
-  if(homeUp){seq++;const own=pickers.filter(x=>String(x.team_id)===String(f.home_id)).map(x=>x.player_id),opp=pickers.filter(x=>String(x.team_id)===String(f.away_id)).map(x=>x.player_id);const line=matchScoreLine(f);await pushEvent(env,`push:matchgoal:${f.id}:${seq}:for-home`,own,'⚽ '+f.home_name+' je zabio!',line);await pushEvent(env,`push:matchgoal:${f.id}:${seq}:against-away`,opp,'🥅 '+f.away_name+' je primio gol',line);}
-  if(awayUp){seq++;const own=pickers.filter(x=>String(x.team_id)===String(f.away_id)).map(x=>x.player_id),opp=pickers.filter(x=>String(x.team_id)===String(f.home_id)).map(x=>x.player_id);const line=matchScoreLine(f);await pushEvent(env,`push:matchgoal:${f.id}:${seq}:for-away`,own,'⚽ '+f.away_name+' je zabio!',line);await pushEvent(env,`push:matchgoal:${f.id}:${seq}:against-home`,opp,'🥅 '+f.home_name+' je primio gol',line);}
+  if(homeUp){seq++;const own=pickers.filter(x=>String(x.team_id)===String(f.home_id)).map(x=>x.player_id),opp=pickers.filter(x=>String(x.team_id)===String(f.away_id)).map(x=>x.player_id);const line=matchScoreLine(f);await send(`push:matchgoal:${f.id}:${seq}:for-home`,own,'⚽ '+f.home_name+' je zabio!',line);await send(`push:matchgoal:${f.id}:${seq}:against-away`,opp,'🥅 '+f.away_name+' je primio gol',line);}
+  if(awayUp){seq++;const own=pickers.filter(x=>String(x.team_id)===String(f.away_id)).map(x=>x.player_id),opp=pickers.filter(x=>String(x.team_id)===String(f.home_id)).map(x=>x.player_id);const line=matchScoreLine(f);await send(`push:matchgoal:${f.id}:${seq}:for-away`,own,'⚽ '+f.away_name+' je zabio!',line);await send(`push:matchgoal:${f.id}:${seq}:against-home`,opp,'🥅 '+f.home_name+' je primio gol',line);}
   if(finalNow&&!wasFinal){
    const groups=new Map();for(const x of pickers){const pts=Number(x.points??0),gkey=[x.team_id,pts].join('|');if(!groups.has(gkey))groups.set(gkey,{teamId:x.team_id,teamName:x.team_name,points:pts,ids:[]});groups.get(gkey).ids.push(x.player_id);}
-   for(const g of groups.values()){const outcome=selectedOutcome(f,g.teamId),icon=outcome==='pobjeda'?'✅':outcome==='neriješeno'?'➖':'❌';await pushEvent(env,`push:matchfinal:${f.id}:${g.teamId}:${g.points}`,g.ids,`${icon} Kraj: ${g.teamName} – ${outcome}`,`${matchScoreLine(f)} · Osvojio si ${pointsLabel(g.points)}.`);}
+   for(const g of groups.values()){const outcome=selectedOutcome(f,g.teamId),icon=outcome==='pobjeda'?'✅':outcome==='neriješeno'?'➖':'❌';await send(`push:matchfinal:${f.id}:${g.teamId}:${g.points}`,g.ids,`${icon} Kraj: ${g.teamName} – ${outcome}`,`${matchScoreLine(f)} · Osvojio si ${pointsLabel(g.points)}.`);}
   }
+  if(retry)continue;
   await saveMatchPushState(env,key,{...current,seq});
  }
 }
@@ -303,7 +323,7 @@ export async function handle(request,env){
  if(path==='/api/push/config'&&method==='GET')return json({ok:true,configured:pushConfigured(env),appId:pushConfigured(env)?env.ONESIGNAL_APP_ID:null});
  if(path==='/api/logout'&&method==='POST'){await stmt(env,'DELETE FROM sessions WHERE token_hash=?',await sha256(tokenFrom(request))).run();return json({ok:true},200,{'Set-Cookie':sessionCookie('',request,0)});}
  if(path==='/api/bootstrap'&&method==='GET')return json(await bootstrap(env,u));
- if(path==='/api/live/pulse'&&method==='POST'){await bodyJson(request);try{const result=await syncFootball(env,false);if(pushConfigured(env)&&!result.skipped)try{await processPush(env);}catch{}return json(result);}catch(e){return json({ok:true,mode:'degraded',skipped:true,error:String(e.message||e).slice(0,300)});}}
+ if(path==='/api/live/pulse'&&method==='POST'){await bodyJson(request);try{const result=await syncFootball(env,false);if(pushConfigured(env)&&!result.skipped)try{await processPush(env);}catch(e){console.error('KZM push run failed',String(e?.message||e).slice(0,200));}return json(result);}catch(e){return json({ok:true,mode:'degraded',skipped:true,error:String(e.message||e).slice(0,300)});}}
  const roundMatch=path.match(/^\/api\/round\/(\d+)$/);
  if(roundMatch&&method==='GET')return json(await roundData(env,u,integer(Number(roundMatch[1]),1,38,'kolo')));
  if(path==='/api/pick'&&method==='POST'){
@@ -499,7 +519,7 @@ export default {
  await env.DB.batch([stmt(env,'DELETE FROM sessions WHERE expires_at<=unixepoch()'),stmt(env,'DELETE FROM rate_limits WHERE expires_at<=unixepoch()')]);
  try{await syncFootball(env,false);}catch{/* last_sync_error is persisted, no secrets in logs */}
  try{await activateApprovedRegistrations(env);}catch{/* odobrena registracija ce se ponovno provjeriti na sljedecem cron prolazu ili loginu */}
- if(pushConfigured(env))try{await processPush(env);}catch{/* push se ponavlja na sljedecem cron prolazu; kljucevi se ne ispisuju */}
+ if(pushConfigured(env))try{await processPush(env);}catch(e){/* push se ponavlja na sljedecem cron prolazu; kljucevi se ne ispisuju */console.error('KZM push run failed',String(e?.message||e).slice(0,200));}
  })());}
 };
 
