@@ -496,7 +496,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261127-fast-mobile1'));
+ assert(html.includes('/app.js?v=20261128-live-first1'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -717,7 +717,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const checker=fs.readFileSync(new URL('../public/js/version-check.js',import.meta.url),'utf8');
  assert(checker.includes('kzm-version-check'),'Auto-update script should live in public/js/version-check.js');
  assert(html.includes('<script src="/js/version-check.js" defer></script>'),'HTML should load the auto-update script');
- assert(html.includes('app.js?v=20261127-fast-mobile1'));
+ assert(html.includes('app.js?v=20261128-live-first1'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -846,3 +846,13 @@ check('Admins get one push when live scores stall for 10 minutes, and none while
  x.env.DB.sqlite.exec("UPDATE fixtures SET status='FINISHED',home_score=1,away_score=0 WHERE id='f1';");
  assert.equal((await liveStaleCheck(x.env)).stale,false,'finished matches are not stale');
 }finally{globalThis.fetch=old;x.env.DB.close();}});
+
+check('Live matches are listed first and highlighted, and grid items cannot push the page sideways on phones',async()=>{
+ const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),css=fs.readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
+ const live=new Function(app.match(/const fixtureLive=[^;]+;/)[0]+'return fixtureLive;')();
+ const list=[{id:'done',status:'FINISHED'},{id:'next',status:'TIMED'},{id:'ht',status:'PAUSED'},{id:'on',status:'IN_PLAY'}];
+ assert.deepEqual([...list].sort((a,b)=>live(b)-live(a)).map(f=>f.id),['ht','on','done','next'],'live first, others keep their order');
+ assert(app.includes("[...d.fixtures].sort((a,b)=>fixtureLive(b)-fixtureLive(a))"),'round view sorts live matches first');
+ assert(app.includes("live?'live-fixture':''"),'live matches get the highlight class');
+ assert(css.includes('.grid>*{min-width:0}'),'grid items may shrink below their content width');
+});

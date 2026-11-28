@@ -222,7 +222,9 @@ function doubleBadge(p,label='x2 DOUBLE'){
  return `<span class="double-result double-${outcome}" title="${attr(description)}" aria-label="${attr(accessibleLabel)}">${esc(label)}</span>`;
 }
 
-function fixtureHtml(f,p){const mine=p&&(p.team_id===f.home_id||p.team_id===f.away_id);const live=String(f.status)==='IN_PLAY';const timer=live?(Number.isInteger(f.live_minute)&&f.live_minute>=0?'LIVE '+f.live_minute+"'":'LIVE'):f.kickoff?formatTime(f.kickoff):f.status;return `<div class="fixture ${mine?'my-fixture':''}"><div class="home">${esc(f.home_name)}${clubBadge(f.home_name,'fixture-badge')}</div><div class="score">${score(f)}<small>${esc(timer)}</small></div><div class="away">${clubBadge(f.away_name,'fixture-badge')}${esc(f.away_name)}</div></div>`;}
+// Live (in play or half-time) matches are listed first and highlighted, so the one that matters now is easy to spot.
+const fixtureLive=f=>['IN_PLAY','PAUSED'].includes(String(f.status));
+function fixtureHtml(f,p){const mine=p&&(p.team_id===f.home_id||p.team_id===f.away_id);const live=fixtureLive(f);const timer=String(f.status)==='PAUSED'?'POLUVRIJEME':live?(Number.isInteger(f.live_minute)&&f.live_minute>=0?'LIVE '+f.live_minute+"'":'LIVE'):f.kickoff?formatTime(f.kickoff):f.status;return `<div class="fixture ${mine?'my-fixture':''} ${live?'live-fixture':''}"><div class="home">${esc(f.home_name)}${clubBadge(f.home_name,'fixture-badge')}</div><div class="score">${score(f)}<small>${esc(timer)}</small></div><div class="away">${clubBadge(f.away_name,'fixture-badge')}${esc(f.away_name)}</div></div>`;}
 function pickedMatchVisual(p,fx){
  if(!fx)return '<p class="fine">Podaci o utakmici još nisu dostupni.</p>';
  const team=(name,id)=>`<div class="pick-match-club ${String(id)===String(p.team_id)?'is-picked':''}" title="${attr(name)}" aria-label="${attr(name)}${String(id)===String(p.team_id)?' - tvoj odabir':''}">${clubBadge(name,'pick-match-crest')||'<span class="pick-match-fallback">'+esc(name.slice(0,3).toUpperCase())+'</span>'}${String(id)===String(p.team_id)?'<span class="pick-match-chosen">✓</span>':''}</div>`;
@@ -365,7 +367,7 @@ function renderRound(d){
  }else if(p){pick+=pickSummary(p,d);}
  else pick+='<p class="muted">Nema spremljenog odabira.</p>';
 
- const fixtures=d.fixtures.map(f=>fixtureHtml(f,p)).join('');
+ const fixtures=[...d.fixtures].sort((a,b)=>fixtureLive(b)-fixtureLive(a)).map(f=>fixtureHtml(f,p)).join('');
  const notPicked=d.players.filter(x=>!x.chosen);
  let right='';
  if(d.round.revealed){
