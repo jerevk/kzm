@@ -56,7 +56,7 @@ function currentRoute(){return {view:state.view,selectedSeason:state.selectedSea
 function normalizeRoute(value){
  const route=value&&typeof value==='object'?value:{},boot=state.boot;
  const season=Number(boot?.season||2026),rounds=boot?.rounds||[],cycles=boot?.cycles||[];
- const round=rounds.some(r=>Number(r.number)===Number(route.round))?Number(route.round):Number(boot?.currentRound||1);
+ const round=rounds.some(r=>Number(r.number)===Number(route.round))?Number(route.round):Number(boot?.activeRound||boot?.currentRound||1);
  const cycle=cycles.some(c=>Number(c.id)===Number(route.cycle))?Number(route.cycle):Number(rounds.find(r=>Number(r.number)===round)?.cycle||1);
  const scopes=['all','1','2','3','4'];
  let selectedSeason=[season,season-1].includes(Number(route.selectedSeason))?Number(route.selectedSeason):season;
@@ -155,9 +155,11 @@ const pushManager=createPushManager({
 const initPushUser=()=>pushManager.initUser();
 const togglePush=()=>pushManager.toggle();
 const pushLogout=()=>pushManager.logout();
+// The app opens on the round being played (live scores), falling back to the round open for picks.
+const homeRound=()=>Number(state.boot.activeRound||state.boot.currentRound);
 async function enter(restoreHistory=true){
  state.boot=await api('/bootstrap');state.selectedSeason=Number(state.boot.season);state.view='round';
- state.round=state.boot.currentRound;state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;
+ state.round=homeRound();state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;
  state.scope=String(state.cycle);state.archiveScope='all';state.editingPick=null;
  Object.assign(state,navigation.start(currentRoute(),{restore:restoreHistory}));
  $('#user-name').textContent=state.boot.user.name;$('#drawer-user').textContent=state.boot.user.name;
@@ -354,6 +356,12 @@ function mobileRoundDashboard(d){
  </div></section>`;
 }
 
+// While the played round is shown, keep the round open for picks one tap away.
+function nextPickCard(d){
+ const open=Number(state.boot?.currentRound),r=state.boot?.rounds?.find(x=>Number(x.number)===open);
+ if(!r||r.locked||Number(d.round.number)===open||Number(d.round.number)!==Number(state.boot.activeRound))return '';
+ return `<div class="card next-pick-card"><div><h2>Kolo ${open} je otvoreno za odabir</h2><p class="muted">Rok: ${esc(formatTime(r.deadline))}</p></div><button class="primary" data-round="${open}">Odaberi</button></div>`;
+}
 function renderRound(d){
  const p=d.myPick,disabled=d.round.locked||state.boot.settings.picks_enabled!=='1';
  let pick='';
@@ -380,7 +388,7 @@ function renderRound(d){
  right+=`<div class="card"><div class="card-head"><h2>Nisu birali</h2><span class="pill pink">${notPicked.length}</span></div><div class="not-picked">${notPicked.map(x=>`<span>${esc(x.name)}</span>`).join('')||'<div class="green">Svi su odabrali ✓</div>'}</div></div>`;
  right+=renderRoundPickStats(d);
 
- $('#main').innerHTML=hero('Kolo '+d.round.number,'Rok: '+formatTime(d.round.deadline),d.round.locked?'ZAKLJUČANO':'OTVORENO')+roundCountdownCard()+`<div class="grid"><div><div class="card"><div class="card-head"><h2>Tvoj odabir</h2><span class="badge ${d.round.locked?'lock':'open'}">${d.round.locked?'ZAKLJUČANO':'OTVORENO'}</span></div>${pick}</div>${mobileRoundDashboard(d)}<div class="card"><div class="card-head"><h2>Raspored</h2><span class="pill">${d.fixtures.length} utakmica</span></div><div class="fixtures">${fixtures||empty('Raspored nije uvezen.')}</div></div></div><div>${right}</div></div>`;
+ $('#main').innerHTML=hero('Kolo '+d.round.number,'Rok: '+formatTime(d.round.deadline),d.round.locked?'ZAKLJUČANO':'OTVORENO')+nextPickCard(d)+roundCountdownCard()+`<div class="grid"><div><div class="card"><div class="card-head"><h2>Tvoj odabir</h2><span class="badge ${d.round.locked?'lock':'open'}">${d.round.locked?'ZAKLJUČANO':'OTVORENO'}</span></div>${pick}</div>${mobileRoundDashboard(d)}<div class="card"><div class="card-head"><h2>Raspored</h2><span class="pill">${d.fixtures.length} utakmica</span></div><div class="fixtures">${fixtures||empty('Raspored nije uvezen.')}</div></div></div><div>${right}</div></div>`;
  startRoundCountdown(d);
  if(roundComplete(d))setTimeout(()=>showRoundWinnerPopup(d),80);
 }
@@ -674,7 +682,7 @@ document.addEventListener('click',async e=>{
  if(b.dataset.round){state.round=Number(b.dataset.round);load(state.view==='system'?'system':'round');return;}
  if(b.dataset.pickTeam){const hidden=$('#pick-team'),label=$('#team-picker-current'),menu=$('#team-picker-menu');hidden.value=b.dataset.pickTeam;label.innerHTML=clubBadge(b.dataset.pickName,'sm')+`<span>${esc(b.dataset.pickName)}</span>`;menu.querySelectorAll('.team-picker-option').forEach(x=>x.classList.toggle('selected',x===b));menu.classList.remove('open');return;}
  const a=b.dataset.action;
- if(b.dataset.mobileTab){const tab=b.dataset.mobileTab;if(tab==='more'){setMenu(!$('#nav').classList.contains('open'));return;}if(tab==='round'){state.selectedSeason=Number(state.boot.season);state.round=state.boot.currentRound;state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;await load('round');return;}if(tab==='results'){state.selectedSeason=Number(state.boot.season);state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('results');return;}if(tab==='mine'){state.selectedSeason=Number(state.boot.season);state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('mine');return;}}
+ if(b.dataset.mobileTab){const tab=b.dataset.mobileTab;if(tab==='more'){setMenu(!$('#nav').classList.contains('open'));return;}if(tab==='round'){state.selectedSeason=Number(state.boot.season);state.round=homeRound();state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;await load('round');return;}if(tab==='results'){state.selectedSeason=Number(state.boot.season);state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('results');return;}if(tab==='mine'){state.selectedSeason=Number(state.boot.season);state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('mine');return;}}
  if(a==='back'){navigation.back();return;}
  if(a==='show-registration'){const f=$('#registration-form');if(f&&!b.disabled){f.hidden=false;f.elements.name.focus();}return;}
  if(a==='cancel-registration'){const f=$('#registration-form');if(f){f.reset();f.hidden=true;}const x=$('#registration-error');if(x)x.textContent='';return;}
@@ -684,7 +692,7 @@ document.addEventListener('click',async e=>{
  if(a==='cancel-pick-edit'){state.editingPick=null;renderRound(state.roundData);return;}
  if(a==='logout'){pushLogout();b.disabled=true;try{await api('/logout',{});setMenu(false);showLogin();}catch(e){toast('Odjava nije uspjela: '+e.message);}finally{b.disabled=false;}return;}
  if(a==='push'){await mutation(b,async()=>{await togglePush();});return;}
- if(a==='home'){state.selectedSeason=Number(state.boot.season);state.round=state.boot.currentRound;state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;await load('round');return;}
+ if(a==='home'){state.selectedSeason=Number(state.boot.season);state.round=homeRound();state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;await load('round');return;}
  if(a==='refresh'){await load();return;}
  if(a==='close-dialog'){$('#password-dialog').close();return;}
  if(a==='reset-fixture'){$('#fixture-form').reset();$('#fixture-form').elements.id.value='';$('#fixture-form-title').textContent='Nova utakmica';return;}

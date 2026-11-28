@@ -496,7 +496,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261128-live-first1'));
+ assert(html.includes('/app.js?v=20261128-active-round1'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -717,7 +717,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const checker=fs.readFileSync(new URL('../public/js/version-check.js',import.meta.url),'utf8');
  assert(checker.includes('kzm-version-check'),'Auto-update script should live in public/js/version-check.js');
  assert(html.includes('<script src="/js/version-check.js" defer></script>'),'HTML should load the auto-update script');
- assert(html.includes('app.js?v=20261128-live-first1'));
+ assert(html.includes('app.js?v=20261128-active-round1'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -856,3 +856,25 @@ check('Live matches are listed first and highlighted, and grid items cannot push
  assert(app.includes("live?'live-fixture':''"),'live matches get the highlight class');
  assert(css.includes('.grid>*{min-width:0}'),'grid items may shrink below their content width');
 });
+
+check('The app opens on the round being played, and the round open for picks stays one tap away',async()=>{const x=await fresh();try{
+ x.env.DB.sqlite.exec("UPDATE rounds SET deadline=unixepoch()-3600 WHERE number=1;UPDATE rounds SET deadline=unixepoch()+86400 WHERE number>1;UPDATE fixtures SET kickoff=unixepoch()-1800,status='IN_PLAY',home_score=0,away_score=0 WHERE id='f1';");
+ let b=(await x.call('/bootstrap',{cookie:x.userCookie})).data;assert.equal(b.currentRound,2);assert.equal(b.activeRound,1,'live round 1 is the home round');
+ x.env.DB.sqlite.exec("UPDATE fixtures SET status='TIMED',home_score=NULL,away_score=NULL,kickoff=unixepoch()+20*3600 WHERE id='f1';");
+ b=(await x.call('/bootstrap',{cookie:x.userCookie})).data;assert.equal(b.activeRound,1,'locked round with a match later this weekend stays home');
+ x.env.DB.sqlite.exec("UPDATE fixtures SET status='FINISHED',home_score=1,away_score=0,kickoff=unixepoch()-7200 WHERE id='f1';");
+ b=(await x.call('/bootstrap',{cookie:x.userCookie})).data;assert.equal(b.activeRound,null,'finished round hands over to the open pick round');
+ x.env.DB.sqlite.exec("UPDATE fixtures SET status='IN_PLAY',kickoff=unixepoch()-2*86400 WHERE id='f1';");
+ b=(await x.call('/bootstrap',{cookie:x.userCookie})).data;assert.equal(b.activeRound,null,'a stale unfinished match does not pin an old round');
+ const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert(app.includes('state.round=homeRound();state.cycle'),'start screen uses the played round');
+ assert(app.includes('+nextPickCard(d)+'),'played round shows the open pick round card');
+}finally{x.env.DB.close();}});
+
+check('Failed pick saves and logins leave a log line without names or PINs',async()=>{const x=await fresh();const old=console.warn;const lines=[];console.warn=(...a)=>lines.push(JSON.stringify(a));try{
+ await x.call('/pick',{body:{round:1,teamId:'t1',double:false}});
+ await x.call('/login',{body:{name:'Demo Player',password:'000000'}});
+ assert(lines.some(l=>l.includes('/api/pick')&&l.includes('401')),'unauthenticated pick save is logged');
+ assert(lines.some(l=>l.includes('/api/login')),'failed login is logged');
+ assert(!lines.some(l=>l.includes('Demo Player')||l.includes('000000')),'no names or PINs in logs');
+}finally{console.warn=old;x.env.DB.close();}});

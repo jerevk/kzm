@@ -173,7 +173,11 @@ async function bootstrap(env,u){
   stmt(env,'SELECT number,cycle,deadline FROM rounds ORDER BY number'),
   stmt(env,'SELECT id,name,base,color,api_id FROM teams ORDER BY name'),
   stmt(env,'SELECT cycle,paid FROM payments WHERE player_id=?',u.id),
-  stmt(env,"SELECT key,value FROM meta WHERE key IN('picks_enabled','dataset_imported','last_sync','last_sync_error')")
+  stmt(env,"SELECT key,value FROM meta WHERE key IN('picks_enabled','dataset_imported','last_sync','last_sync_error')"),
+  // The round being played: locked, with an unfinished match that kicked off in the last 6h or starts within 48h.
+  stmt(env,`SELECT f.round_no FROM fixtures f JOIN rounds r ON r.number=f.round_no WHERE r.deadline IS NOT NULL AND r.deadline<=unixepoch()
+   AND f.status NOT IN('FINISHED','AWARDED','POSTPONED','CANCELLED') AND f.kickoff IS NOT NULL AND f.kickoff>=unixepoch()-6*3600 AND f.kickoff<=unixepoch()+48*3600
+   ORDER BY f.round_no DESC LIMIT 1`)
  ]);
  const rounds=result[0].results.map(r=>({...r,locked:r.deadline===null||r.deadline<=now()}));
  const currentRound=rounds.find(r=>r.deadline!==null&&!r.locked)?.number||rounds.find(r=>r.deadline===null)?.number||38;
@@ -184,7 +188,7 @@ async function bootstrap(env,u){
  ]);
  const rows=bottom[0].results.map(x=>({...x,points:Number(x.points||0)})),hasScored=Number(bottom[1].results?.[0]?.n||0)>0,minPoints=rows.length?Math.min(...rows.map(x=>x.points)):null,mine=rows.find(x=>x.id===u.id);
  const wakeUp={active:!!(hasScored&&mine&&mine.points===minPoints),message:'Magarac jedan probudi se!',cycle:currentCycle,points:mine?.points??null};
- return {ok:true,user:{id:u.id,name:u.name,admin:u.is_admin===1},season:Number(env.SEASON||2026),cycles:CYCLES,rounds,teams:result[1].results,payments:result[2].results,settings:Object.fromEntries(result[3].results.map(x=>[x.key,x.value])),currentRound,wakeUp,serverTime:now()};
+ return {ok:true,user:{id:u.id,name:u.name,admin:u.is_admin===1},season:Number(env.SEASON||2026),cycles:CYCLES,rounds,teams:result[1].results,payments:result[2].results,settings:Object.fromEntries(result[3].results.map(x=>[x.key,x.value])),currentRound,activeRound:result[4].results[0]?.round_no??null,wakeUp,serverTime:now()};
 }
 async function roundData(env,u,n){
  const r=await first(env,'SELECT * FROM rounds WHERE number=?',n);assert(r,'Kolo nije pronadjeno.',404);
@@ -530,6 +534,10 @@ export default {
  else if(message.includes('PLAYER_INACTIVE')){status=403;message='Racun je deaktiviran.';}
  else if(message.includes('UNIQUE constraint')){status=409;message='Zapis s tim nazivom ili oznakom vec postoji.';}
  else if(!e.status){message='Greska posluzitelja. Pokusaj ponovno; ako se ponavlja, provjeri konfiguraciju i D1.';}
+ // Failed logins and pick saves leave a trace in the Cloudflare logs (path, status, reason only: never names, PINs or bodies).
+ // A save that fails before reaching the pick handler (expired login, wrong PIN) is otherwise invisible to the admin.
+ const path=new URL(request.url).pathname;
+ if(['/api/login','/api/pick','/api/bootstrap'].includes(path)||/^\/api\/round\/\d+$/.test(path))console.warn('KZM request failed',{path,status,reason:message.slice(0,120)});
  return json({ok:false,error:message},status);
  }},
  async scheduled(event,env,ctx){ctx.waitUntil((async()=>{
