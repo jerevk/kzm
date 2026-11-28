@@ -9,8 +9,9 @@ const aliases={
  'west ham united':'west ham','sunderland afc':'sunderland'
 };
 const LIVE_WINDOW_SECONDS=3*60*60; // Includes stoppage and extra time, plus a brief final-result check.
-const SCHEDULE_REFRESH_SECONDS=7*24*60*60;
-const weeklyScheduleWindow=timestamp=>{const d=new Date(timestamp*1000);return d.getUTCDay()===0&&d.getUTCHours()===6;};
+// Daily so rescheduled kickoffs (TV picks, postponements) move pick deadlines within a day, not a week.
+const SCHEDULE_REFRESH_SECONDS=24*60*60;
+export const scheduleWindow=timestamp=>new Date(timestamp*1000).getUTCHours()===6;
 const LIVE_MIN_INTERVAL_SECONDS=20;
 const TERMINAL_STATUSES=['FINISHED','AWARDED','POSTPONED','CANCELLED'];
 
@@ -312,7 +313,7 @@ export async function syncFootball(env,manual=false){
   assert(teams.length===20,'Prvo uvezi 20 klubova i njihove stvarne osnovne bodove.');
 
   const lastScheduleRow=await s("SELECT value FROM meta WHERE key='last_schedule_sync'").first();
-  const scheduleDue=manual||(weeklyScheduleWindow(now)&&(!lastScheduleRow||now-Number(lastScheduleRow.value)>=SCHEDULE_REFRESH_SECONDS-3600));
+  const scheduleDue=manual||(scheduleWindow(now)&&(!lastScheduleRow||now-Number(lastScheduleRow.value)>=SCHEDULE_REFRESH_SECONDS-3600));
   if(scheduleDue){
    try{
     assert(env.FOOTBALL_DATA_API_KEY,'Football-data API ključ nije postavljen.');

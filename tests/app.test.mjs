@@ -1,7 +1,7 @@
 import * as vm from 'node:vm';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import worker,{processPush} from '../src/worker.js';import {fresh,rawSnapshot,ADMIN_PASSWORD,USER_PASSWORD} from './helpers.mjs';
-import {scorePick,cycleFor,rank,normalize} from '../src/rules.js';import {passwordHash} from '../src/auth.js';import {prepareSnapshot} from '../scripts/prepare-data.mjs';import {mapMatches,syncFootball,shouldPollFixture,testEspnSource,parseRezultatiLive} from '../src/football.js';
+import {scorePick,cycleFor,rank,normalize} from '../src/rules.js';import {passwordHash} from '../src/auth.js';import {prepareSnapshot} from '../scripts/prepare-data.mjs';import {mapMatches,syncFootball,shouldPollFixture,testEspnSource,parseRezultatiLive,scheduleWindow} from '../src/football.js';
 const tests=[];const check=(name,fn)=>test(name,fn);
 check('Scoring preserves home/away/draw/double rules',()=>{assert.equal(scorePick(3,true,2,1),3);assert.equal(scorePick(3,true,1,1),0);assert.equal(scorePick(3,true,0,1),0);assert.equal(scorePick(3,false,1,2),4);assert.equal(scorePick(3,false,1,1),1);assert.equal(scorePick(3,false,2,1),0);assert.equal(scorePick(3,false,1,2,true),8);assert.equal(scorePick(3,false,null,null),null);});
 check('All cycle boundaries and invalid rounds',()=>{for(const [n,c] of [[1,1],[10,1],[11,2],[19,2],[20,3],[28,3],[29,4],[38,4],[0,0],[39,0]])assert.equal(cycleFor(n),c);});
@@ -753,4 +753,24 @@ check('No inline scripts while the CSP blocks them, so theme and auto-update act
  assert.equal(inline.length,0,'index.html has inline <script> blocks that the CSP will block');
  assert.equal(/\son[a-z]+=/i.test(html),false,'index.html has inline event handlers that the CSP will block');
  assert(html.includes('<script src="/js/theme.js"></script>'),'Theme script must load before paint without defer');
+});
+
+check('Kickoff schedule refresh window opens every day at 06 UTC, not only Sundays',()=>{
+ for(let day=1;day<=7;day++){
+  const at=Date.UTC(2026,10,22+day,6,15)/1000;
+  assert.equal(scheduleWindow(at),true,'06 UTC on day '+day);
+  assert.equal(scheduleWindow(at+3600),false,'07 UTC on day '+day);
+ }
+});
+
+check('Read requests do not rewrite round deadlines',async()=>{
+ const x=await fresh();
+ try{
+  const future=Math.floor(Date.now()/1000)+30*86400;
+  x.env.DB.sqlite.prepare('UPDATE rounds SET deadline=? WHERE number=10').run(future);
+  const r=await x.call('/bootstrap',{cookie:x.userCookie});
+  assert.equal(r.status,200);
+  await x.call('/health');
+  assert.equal(x.env.DB.sqlite.prepare('SELECT deadline FROM rounds WHERE number=10').get().deadline,future);
+ }finally{x.env.DB.close();}
 });
