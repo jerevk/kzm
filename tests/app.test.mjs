@@ -1,7 +1,7 @@
 import * as vm from 'node:vm';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
-import worker,{processPush} from '../src/worker.js';import {fresh,rawSnapshot,ADMIN_PASSWORD,USER_PASSWORD} from './helpers.mjs';
-import {scorePick,cycleFor,rank,normalize} from '../src/rules.js';import {passwordHash} from '../src/auth.js';import {prepareSnapshot} from '../scripts/prepare-data.mjs';import {mapMatches,syncFootball,shouldPollFixture,testEspnSource,parseRezultatiLive} from '../src/football.js';
+import worker,{processPush,liveStaleCheck} from '../src/worker.js';import {fresh,rawSnapshot,ADMIN_PASSWORD,USER_PASSWORD} from './helpers.mjs';
+import {scorePick,cycleFor,rank,normalize} from '../src/rules.js';import {passwordHash} from '../src/auth.js';import {prepareSnapshot} from '../scripts/prepare-data.mjs';import {mapMatches,syncFootball,shouldPollFixture,testEspnSource,parseRezultatiLive,scheduleWindow} from '../src/football.js';
 const tests=[];const check=(name,fn)=>test(name,fn);
 check('Scoring preserves home/away/draw/double rules',()=>{assert.equal(scorePick(3,true,2,1),3);assert.equal(scorePick(3,true,1,1),0);assert.equal(scorePick(3,true,0,1),0);assert.equal(scorePick(3,false,1,2),4);assert.equal(scorePick(3,false,1,1),1);assert.equal(scorePick(3,false,2,1),0);assert.equal(scorePick(3,false,1,2,true),8);assert.equal(scorePick(3,false,null,null),null);});
 check('All cycle boundaries and invalid rounds',()=>{for(const [n,c] of [[1,1],[10,1],[11,2],[19,2],[20,3],[28,3],[29,4],[38,4],[0,0],[39,0]])assert.equal(cycleFor(n),c);});
@@ -372,7 +372,10 @@ check('ESPN can finalize a match and close its live polling even when football-d
  const r=await syncFootball(x.env,false);assert.equal(r.source,'ESPN');
  const row=x.env.DB.sqlite.prepare("SELECT home_score,away_score,status FROM fixtures WHERE id='f1'").get();assert.equal(row.home_score,2);assert.equal(row.away_score,1);assert.equal(row.status,'FINISHED');
  assert(x.env.DB.sqlite.prepare("SELECT value FROM meta WHERE key='live-terminal:f1'").get());
- const second=await syncFootball(x.env,false);assert.equal(second.skipped,true);assert.equal(second.mode,'idle');
+ // Rechecked for 10 minutes after the final whistle (throttled right now), then polling stops for good.
+ const second=await syncFootball(x.env,false);assert.equal(second.skipped,true);assert.equal(second.mode,'throttled');
+ x.env.DB.sqlite.exec("UPDATE meta SET value=unixepoch()-601 WHERE key='live-terminal:f1';UPDATE meta SET value=unixepoch()-60 WHERE key='last_live_poll';");
+ const third=await syncFootball(x.env,false);assert.equal(third.skipped,true);assert.equal(third.mode,'idle');
 }finally{globalThis.fetch=old;x.env.DB.close();}});
 
 check('Football-data backoff does not block ESPN live updates',async()=>{const x=await fresh();const old=globalThis.fetch;const urls=[];try{
@@ -493,7 +496,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261127-fast-mobile1'));
+ assert(html.includes('/app.js?v=20261129-keep-content1'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -711,10 +714,10 @@ check('Successful pick saves produce no failure log and malformed requests remai
 
 check('Installed Chrome app checks published version on open and resume without touching stored picks',async()=>{
  const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
- const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
- const checker=scripts.find(x=>x.includes('kzm-version-check'));
- assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261127-fast-mobile1'));
+ const checker=fs.readFileSync(new URL('../public/js/version-check.js',import.meta.url),'utf8');
+ assert(checker.includes('kzm-version-check'),'Auto-update script should live in public/js/version-check.js');
+ assert(html.includes('<script src="/js/version-check.js" defer></script>'),'HTML should load the auto-update script');
+ assert(html.includes('app.js?v=20261129-keep-content1'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -743,3 +746,135 @@ check('Installed Chrome app checks published version on open and resume without 
  assert.equal(html.includes('localStorage.clear()'),false);
  assert.equal(html.includes('sessionStorage.clear()'),false);
 });
+
+check('No inline scripts while the CSP blocks them, so theme and auto-update actually run',()=>{
+ const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const headers=fs.readFileSync(new URL('../public/_headers',import.meta.url),'utf8');
+ const scriptSrc=(headers.match(/script-src([^;]*)/)||[])[1]||'';
+ if(scriptSrc.includes("'unsafe-inline'"))return;
+ const inline=[...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)].filter(m=>!/\ssrc=/.test(m[1]||'')&&m[2].trim());
+ assert.equal(inline.length,0,'index.html has inline <script> blocks that the CSP will block');
+ assert.equal(/\son[a-z]+=/i.test(html),false,'index.html has inline event handlers that the CSP will block');
+ assert(html.includes('<script src="/js/theme.js"></script>'),'Theme script must load before paint without defer');
+});
+
+check('Kickoff schedule refresh window opens every day at 06 UTC, not only Sundays',()=>{
+ for(let day=1;day<=7;day++){
+  const at=Date.UTC(2026,10,22+day,6,15)/1000;
+  assert.equal(scheduleWindow(at),true,'06 UTC on day '+day);
+  assert.equal(scheduleWindow(at+3600),false,'07 UTC on day '+day);
+ }
+});
+
+check('Read requests do not rewrite round deadlines',async()=>{
+ const x=await fresh();
+ try{
+  const future=Math.floor(Date.now()/1000)+30*86400;
+  x.env.DB.sqlite.prepare('UPDATE rounds SET deadline=? WHERE number=10').run(future);
+  const r=await x.call('/bootstrap',{cookie:x.userCookie});
+  assert.equal(r.status,200);
+  await x.call('/health');
+  assert.equal(x.env.DB.sqlite.prepare('SELECT deadline FROM rounds WHERE number=10').get().deadline,future);
+ }finally{x.env.DB.close();}
+});
+
+async function pushScenario(){
+ const x=await fresh();
+ x.env.ONESIGNAL_APP_ID='test-app';x.env.ONESIGNAL_API_KEY='test-key';
+ await x.call('/pick',{cookie:x.userCookie,body:{round:1,teamId:'t1',double:true}});
+ x.env.DB.sqlite.exec("UPDATE rounds SET deadline=unixepoch()+86400 WHERE number<>1;UPDATE rounds SET deadline=unixepoch()-1 WHERE number=1;UPDATE fixtures SET kickoff=unixepoch()-60,home_score=0,away_score=0,status='IN_PLAY' WHERE id='f1';");
+ return x;
+}
+
+check('A goal push with no subscribed target does not block later reminder pushes',async()=>{const x=await pushScenario();const old=globalThis.fetch;const sent=[];try{
+ globalThis.fetch=async(url,opts={})=>{const body=JSON.parse(opts.body);sent.push(body);return body.headings.en.includes('zabio')?Response.json({id:'',errors:['All included players are not subscribed']}):Response.json({id:'push-'+sent.length});};
+ await processPush(x.env);await processPush(x.env);assert.equal(sent.length,0);
+ x.env.DB.sqlite.exec("UPDATE fixtures SET home_score=1 WHERE id='f1';UPDATE rounds SET deadline=unixepoch()+3600 WHERE number=2;");
+ await processPush(x.env);
+ assert(sent.some(b=>/zabio/.test(b.headings.en)),'goal push attempted');
+ assert(sent.some(b=>/Kolo 2/.test(b.headings.en)),'reminder still sent after the failed goal push');
+ const goals=sent.filter(b=>/zabio/.test(b.headings.en)).length;
+ await processPush(x.env);
+ assert.equal(sent.filter(b=>/zabio/.test(b.headings.en)).length,goals,'no-subscriber goal push is not retried forever');
+}finally{globalThis.fetch=old;x.env.DB.close();}});
+
+check('A failed goal push is retried next run, sent once, with a stable idempotency key',async()=>{const x=await pushScenario();const old=globalThis.fetch;const sent=[];let fail=true;try{
+ globalThis.fetch=async(url,opts={})=>{const body=JSON.parse(opts.body);assert(opts.signal,'push request has a timeout signal');if(fail){fail=false;throw new Error('network down');}sent.push(body);return Response.json({id:'push-'+sent.length});};
+ await processPush(x.env);await processPush(x.env);fail=false;assert.equal(sent.length,0);
+ fail=true;
+ x.env.DB.sqlite.exec("UPDATE fixtures SET home_score=1 WHERE id='f1'");
+ await processPush(x.env);
+ assert.equal(sent.length,0,'first attempt failed without throwing');
+ await processPush(x.env);
+ assert.equal(sent.length,1,'goal push retried on the next run');
+ assert.match(sent[0].headings.en,/Klub 1 je zabio/);
+ assert.match(sent[0].idempotency_key,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+ await processPush(x.env);
+ assert.equal(sent.length,1,'not sent twice');
+}finally{globalThis.fetch=old;x.env.DB.close();}});
+
+check('Phone live pulses that have nothing to do write nothing to the database',async()=>{const x=await fresh();const old=globalThis.fetch;let calls=0;try{
+ x.env.DB.sqlite.exec("UPDATE fixtures SET api_id=99,kickoff=unixepoch()-600,status='IN_PLAY',home_score=0,away_score=0,manual_score=0 WHERE id='f1';INSERT INTO meta(key,value) VALUES('last_live_poll',unixepoch()-5) ON CONFLICT(key) DO UPDATE SET value=excluded.value;");
+ globalThis.fetch=async()=>{calls++;throw new Error('no fetch expected');};
+ const changes=()=>x.env.DB.sqlite.prepare('SELECT total_changes() AS n').get().n;
+ const before=changes();
+ for(let i=0;i<5;i++){const r=await x.call('/live/pulse',{cookie:x.userCookie,body:{}});assert.equal(r.status,200);assert.equal(r.data.mode,'throttled');}
+ assert.equal(changes(),before,'throttled pulses must not write');assert.equal(calls,0);
+ x.env.DB.sqlite.exec("UPDATE meta SET value=unixepoch()-30 WHERE key='last_live_poll';INSERT INTO meta(key,value) VALUES('sync_lease',unixepoch()+60) ON CONFLICT(key) DO UPDATE SET value=excluded.value;");
+ const busyBefore=changes();const busy=await x.call('/live/pulse',{cookie:x.userCookie,body:{}});assert.equal(busy.data.mode,'busy');assert.equal(changes(),busyBefore,'a pulse during another sync must not write');assert.equal(calls,0);
+}finally{globalThis.fetch=old;x.env.DB.close();}});
+
+check('A wrong early final score is corrected within 10 minutes of the final whistle',async()=>{const x=await fresh();const old=globalThis.fetch;try{
+ x.env.DB.sqlite.exec("UPDATE fixtures SET api_id=99,kickoff=unixepoch()-6000,status='FINISHED',home_score=1,away_score=0,manual_score=0 WHERE id='f1';INSERT INTO meta(key,value) VALUES('live-terminal:f1',unixepoch()-120);");
+ globalThis.fetch=async url=>{if(!String(url).includes('site.api.espn.com'))throw new Error('offline');return Response.json({events:[{competitions:[{competitors:[{homeAway:'home',score:'1',team:{displayName:'Klub 1'}},{homeAway:'away',score:'1',team:{displayName:'Klub 2'}}],status:{type:{name:'STATUS_FULL_TIME',state:'post',completed:true}}}]}]});};
+ const firstSeen=x.env.DB.sqlite.prepare("SELECT value FROM meta WHERE key='live-terminal:f1'").get().value;
+ const r=await syncFootball(x.env,false);assert.equal(r.mode,'live-active');
+ const row=x.env.DB.sqlite.prepare("SELECT home_score,away_score,status FROM fixtures WHERE id='f1'").get();assert.deepEqual({...row},{home_score:1,away_score:1,status:'FINISHED'});
+ assert.equal(x.env.DB.sqlite.prepare("SELECT value FROM meta WHERE key='live-terminal:f1'").get().value,firstSeen,'repeated finals do not extend the recheck window');
+}finally{globalThis.fetch=old;x.env.DB.close();}});
+
+check('Admins get one push when live scores stall for 10 minutes, and none while they flow',async()=>{const x=await fresh();const old=globalThis.fetch;const sent=[];try{
+ x.env.ONESIGNAL_APP_ID='app-test';x.env.ONESIGNAL_API_KEY='key-test';
+ globalThis.fetch=async(url,opts)=>{sent.push(JSON.parse(opts.body));return Response.json({id:'msg-'+sent.length});};
+ x.env.DB.sqlite.exec("UPDATE fixtures SET kickoff=unixepoch()-1500,status='IN_PLAY',manual_score=0 WHERE id='f1';INSERT INTO meta(key,value) VALUES('last_sync',unixepoch()-120) ON CONFLICT(key) DO UPDATE SET value=excluded.value;");
+ assert.equal((await liveStaleCheck(x.env)).stale,false);assert.equal(sent.length,0);
+ x.env.DB.sqlite.exec("UPDATE meta SET value=unixepoch()-720 WHERE key='last_sync';");
+ const r=await liveStaleCheck(x.env);assert.equal(r.stale,true);assert.equal(r.minutes,12);
+ assert.equal(sent.length,1);assert.match(sent[0].headings.en,/Live rezultati kasne/);
+ const admins=x.env.DB.sqlite.prepare('SELECT id FROM players WHERE is_admin=1').all().map(p=>p.id);assert.deepEqual(sent[0].include_aliases.external_id,admins);assert(!admins.includes(x.userId));
+ await liveStaleCheck(x.env);assert.equal(sent.length,1,'one push per stall, not one per minute');
+ x.env.DB.sqlite.exec("UPDATE fixtures SET status='FINISHED',home_score=1,away_score=0 WHERE id='f1';");
+ assert.equal((await liveStaleCheck(x.env)).stale,false,'finished matches are not stale');
+}finally{globalThis.fetch=old;x.env.DB.close();}});
+
+check('Live matches are listed first and highlighted, and grid items cannot push the page sideways on phones',async()=>{
+ const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),css=fs.readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
+ const live=new Function(app.match(/const fixtureLive=[^;]+;/)[0]+'return fixtureLive;')();
+ const list=[{id:'done',status:'FINISHED'},{id:'next',status:'TIMED'},{id:'ht',status:'PAUSED'},{id:'on',status:'IN_PLAY'}];
+ assert.deepEqual([...list].sort((a,b)=>live(b)-live(a)).map(f=>f.id),['ht','on','done','next'],'live first, others keep their order');
+ assert(app.includes("[...d.fixtures].sort((a,b)=>fixtureLive(b)-fixtureLive(a))"),'round view sorts live matches first');
+ assert(app.includes("live?'live-fixture':''"),'live matches get the highlight class');
+ assert(css.includes('.grid>*{min-width:0}'),'grid items may shrink below their content width');
+});
+
+check('The app opens on the round being played, and the round open for picks stays one tap away',async()=>{const x=await fresh();try{
+ x.env.DB.sqlite.exec("UPDATE rounds SET deadline=unixepoch()-3600 WHERE number=1;UPDATE rounds SET deadline=unixepoch()+86400 WHERE number>1;UPDATE fixtures SET kickoff=unixepoch()-1800,status='IN_PLAY',home_score=0,away_score=0 WHERE id='f1';");
+ let b=(await x.call('/bootstrap',{cookie:x.userCookie})).data;assert.equal(b.currentRound,2);assert.equal(b.activeRound,1,'live round 1 is the home round');
+ x.env.DB.sqlite.exec("UPDATE fixtures SET status='TIMED',home_score=NULL,away_score=NULL,kickoff=unixepoch()+20*3600 WHERE id='f1';");
+ b=(await x.call('/bootstrap',{cookie:x.userCookie})).data;assert.equal(b.activeRound,1,'locked round with a match later this weekend stays home');
+ x.env.DB.sqlite.exec("UPDATE fixtures SET status='FINISHED',home_score=1,away_score=0,kickoff=unixepoch()-7200 WHERE id='f1';");
+ b=(await x.call('/bootstrap',{cookie:x.userCookie})).data;assert.equal(b.activeRound,null,'finished round hands over to the open pick round');
+ x.env.DB.sqlite.exec("UPDATE fixtures SET status='IN_PLAY',kickoff=unixepoch()-2*86400 WHERE id='f1';");
+ b=(await x.call('/bootstrap',{cookie:x.userCookie})).data;assert.equal(b.activeRound,null,'a stale unfinished match does not pin an old round');
+ const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert(app.includes('state.round=homeRound();state.cycle'),'start screen uses the played round');
+ assert(app.includes('+nextPickCard(d)+'),'played round shows the open pick round card');
+}finally{x.env.DB.close();}});
+
+check('Failed pick saves and logins leave a log line without names or PINs',async()=>{const x=await fresh();const old=console.warn;const lines=[];console.warn=(...a)=>lines.push(JSON.stringify(a));try{
+ await x.call('/pick',{body:{round:1,teamId:'t1',double:false}});
+ await x.call('/login',{body:{name:'Demo Player',password:'000000'}});
+ assert(lines.some(l=>l.includes('/api/pick')&&l.includes('401')),'unauthenticated pick save is logged');
+ assert(lines.some(l=>l.includes('/api/login')),'failed login is logged');
+ assert(!lines.some(l=>l.includes('Demo Player')||l.includes('000000')),'no names or PINs in logs');
+}finally{console.warn=old;x.env.DB.close();}});

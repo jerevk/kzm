@@ -3,11 +3,17 @@ import {all} from '../db.js';
 
 export const pushConfigured=env=>!!(env.ONESIGNAL_APP_ID&&env.ONESIGNAL_API_KEY);
 
+// Same automatic event key -> same UUID, so OneSignal sends it once even if a timeout makes us retry.
+// OneSignal dedupes identical idempotency keys for 30 days.
+async function eventUuid(key){const b=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('kzm:'+key))).slice(0,16);b[6]=(b[6]&0x0f)|0x40;b[8]=(b[8]&0x3f)|0x80;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;}
+const PUSH_TIMEOUT_MS=10000;
+
 export async function pushSend(env,playerIds,title,message,eventKey){
  const ids=[...new Set((playerIds||[]).filter(Boolean).map(String))];
  if(!pushConfigured(env)||!ids.length)return {ok:true,skipped:true};
  const response=await fetch('https://api.onesignal.com/notifications?c=push',{
   method:'POST',
+  signal:AbortSignal.timeout(PUSH_TIMEOUT_MS),
   headers:{'Authorization':'Key '+env.ONESIGNAL_API_KEY,'Content-Type':'application/json'},
   body:JSON.stringify({
    app_id:env.ONESIGNAL_APP_ID,
@@ -16,7 +22,8 @@ export async function pushSend(env,playerIds,title,message,eventKey){
    headings:{en:title},
    contents:{en:message},
    name:String(eventKey||'kzm').slice(0,128),
-   custom_data:{kzm_event:String(eventKey||'')}
+   custom_data:{kzm_event:String(eventKey||'')},
+   ...(String(eventKey||'').startsWith('push:')?{idempotency_key:await eventUuid(eventKey)}:{})
   })
  });
  const text=await response.text();

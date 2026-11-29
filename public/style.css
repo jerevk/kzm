@@ -523,3 +523,14 @@ tr.opposing-pick td:first-child strong{color:#a31332}
  .ranking-form-mobile .ranking-form-dots{gap:3px;max-width:100%}
  .ranking-form-mobile .ranking-form-dot{width:8px;height:8px}
 }
+
+/* Grid items may shrink below their content width, so one wide row cannot push the whole page sideways on phones. */
+.grid>*{min-width:0}
+/* Live matches: listed first, score shown on a green pill so it stands out from finished and upcoming ones. */
+:root[data-theme] .fixture.live-fixture .score{background:var(--green);color:var(--pl)}
+:root[data-theme] .fixture.live-fixture .score small{color:var(--pl);font-weight:900}
+.next-pick-card{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.next-pick-card h2{margin:0}
+.next-pick-card p{margin:4px 0 0;font-size:13px}
+.next-pick-card button{flex-shrink:0}
+#main.is-loading{opacity:.55;pointer-events:none;transition:opacity .15s}

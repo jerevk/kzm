@@ -56,7 +56,7 @@ function currentRoute(){return {view:state.view,selectedSeason:state.selectedSea
 function normalizeRoute(value){
  const route=value&&typeof value==='object'?value:{},boot=state.boot;
  const season=Number(boot?.season||2026),rounds=boot?.rounds||[],cycles=boot?.cycles||[];
- const round=rounds.some(r=>Number(r.number)===Number(route.round))?Number(route.round):Number(boot?.currentRound||1);
+ const round=rounds.some(r=>Number(r.number)===Number(route.round))?Number(route.round):Number(boot?.activeRound||boot?.currentRound||1);
  const cycle=cycles.some(c=>Number(c.id)===Number(route.cycle))?Number(route.cycle):Number(rounds.find(r=>Number(r.number)===round)?.cycle||1);
  const scopes=['all','1','2','3','4'];
  let selectedSeason=[season,season-1].includes(Number(route.selectedSeason))?Number(route.selectedSeason):season;
@@ -155,9 +155,11 @@ const pushManager=createPushManager({
 const initPushUser=()=>pushManager.initUser();
 const togglePush=()=>pushManager.toggle();
 const pushLogout=()=>pushManager.logout();
+// The app opens on the round being played (live scores), falling back to the round open for picks.
+const homeRound=()=>Number(state.boot.activeRound||state.boot.currentRound);
 async function enter(restoreHistory=true){
  state.boot=await api('/bootstrap');state.selectedSeason=Number(state.boot.season);state.view='round';
- state.round=state.boot.currentRound;state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;
+ state.round=homeRound();state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;
  state.scope=String(state.cycle);state.archiveScope='all';state.editingPick=null;
  Object.assign(state,navigation.start(currentRoute(),{restore:restoreHistory}));
  $('#user-name').textContent=state.boot.user.name;$('#drawer-user').textContent=state.boot.user.name;
@@ -174,7 +176,9 @@ async function load(view=state.view,silent=false,historyMode='push'){
  if(silent&&view==='admin'&&adminFormOpen())return;
  rememberAdminPanels(view);
  state.view=view;if(!silent&&historyMode!=='skip')navigation.record(currentRoute());
- nav();setMenu(false);const seq=++state.sequence;if(!silent)$('#main').innerHTML='<div class="loading"><div class="spinner"></div>Ucitavam podatke...</div>';
+ nav();setMenu(false);const seq=++state.sequence,main=$('#main');
+ // Switching screens keeps the old content visible (dimmed) until the new data arrives, instead of blanking to a spinner.
+ if(!silent){if(main.querySelector?.('.hero,.card')){main.classList.add('is-loading');main.setAttribute('aria-busy','true');}else main.innerHTML='<div class="loading"><div class="spinner"></div>Učitavam podatke...</div>';}
  try{let data;
   if(view==='rules'){renderRules();}
   if(view==='archive'){data=await api('/archive?season='+state.selectedSeason+'&scope='+state.archiveScope);if(seq!==state.sequence)return;renderArchive(data);}
@@ -185,7 +189,8 @@ async function load(view=state.view,silent=false,historyMode='push'){
   if(view==='standings'){data=await api('/standings');if(seq!==state.sequence||refreshSnapshot(view,data,silent))return;renderStandings(data);}
   if(view==='admin'){data=await api('/admin/panel');if(seq!==state.sequence||silent&&(state.busy||adminFormOpen())||refreshSnapshot(view,data,silent))return;state.admin=data;renderAdmin();}
   if(view==='system'){const x=await Promise.all([api('/admin/teams'),api('/round/'+state.round),api('/admin/points-diagnostics?round='+state.round)]);if(seq!==state.sequence)return;state.teams=x[0].teams;state.roundData=x[1];state.pointsDiagnostics=x[2];renderSystem();}
- }catch(e){if(!silent&&seq===state.sequence)$('#main').innerHTML=`<div class="error" role="alert">${esc(e.message)}</div><button data-action="refresh">Pokusaj ponovno</button>`;}
+ }catch(e){if(!silent&&seq===state.sequence)$('#main').innerHTML=`<div class="error" role="alert">${esc(e.message)}</div><button data-action="refresh">Pokušaj ponovno</button>`;}
+ finally{if(seq===state.sequence){main.classList?.remove('is-loading');main.removeAttribute?.('aria-busy');}}
 }
 function liveWindowOpen(){
  const now=Math.floor(Date.now()/1000);
@@ -222,7 +227,9 @@ function doubleBadge(p,label='x2 DOUBLE'){
  return `<span class="double-result double-${outcome}" title="${attr(description)}" aria-label="${attr(accessibleLabel)}">${esc(label)}</span>`;
 }
 
-function fixtureHtml(f,p){const mine=p&&(p.team_id===f.home_id||p.team_id===f.away_id);const live=String(f.status)==='IN_PLAY';const timer=live?(Number.isInteger(f.live_minute)&&f.live_minute>=0?'LIVE '+f.live_minute+"'":'LIVE'):f.kickoff?formatTime(f.kickoff):f.status;return `<div class="fixture ${mine?'my-fixture':''}"><div class="home">${esc(f.home_name)}${clubBadge(f.home_name,'fixture-badge')}</div><div class="score">${score(f)}<small>${esc(timer)}</small></div><div class="away">${clubBadge(f.away_name,'fixture-badge')}${esc(f.away_name)}</div></div>`;}
+// Live (in play or half-time) matches are listed first and highlighted, so the one that matters now is easy to spot.
+const fixtureLive=f=>['IN_PLAY','PAUSED'].includes(String(f.status));
+function fixtureHtml(f,p){const mine=p&&(p.team_id===f.home_id||p.team_id===f.away_id);const live=fixtureLive(f);const timer=String(f.status)==='PAUSED'?'POLUVRIJEME':live?(Number.isInteger(f.live_minute)&&f.live_minute>=0?'LIVE '+f.live_minute+"'":'LIVE'):f.kickoff?formatTime(f.kickoff):f.status;return `<div class="fixture ${mine?'my-fixture':''} ${live?'live-fixture':''}"><div class="home">${esc(f.home_name)}${clubBadge(f.home_name,'fixture-badge')}</div><div class="score">${score(f)}<small>${esc(timer)}</small></div><div class="away">${clubBadge(f.away_name,'fixture-badge')}${esc(f.away_name)}</div></div>`;}
 function pickedMatchVisual(p,fx){
  if(!fx)return '<p class="fine">Podaci o utakmici još nisu dostupni.</p>';
  const team=(name,id)=>`<div class="pick-match-club ${String(id)===String(p.team_id)?'is-picked':''}" title="${attr(name)}" aria-label="${attr(name)}${String(id)===String(p.team_id)?' - tvoj odabir':''}">${clubBadge(name,'pick-match-crest')||'<span class="pick-match-fallback">'+esc(name.slice(0,3).toUpperCase())+'</span>'}${String(id)===String(p.team_id)?'<span class="pick-match-chosen">✓</span>':''}</div>`;
@@ -352,6 +359,12 @@ function mobileRoundDashboard(d){
  </div></section>`;
 }
 
+// While the played round is shown, keep the round open for picks one tap away.
+function nextPickCard(d){
+ const open=Number(state.boot?.currentRound),r=state.boot?.rounds?.find(x=>Number(x.number)===open);
+ if(!r||r.locked||Number(d.round.number)===open||Number(d.round.number)!==Number(state.boot.activeRound))return '';
+ return `<div class="card next-pick-card"><div><h2>Kolo ${open} je otvoreno za odabir</h2><p class="muted">Rok: ${esc(formatTime(r.deadline))}</p></div><button class="primary" data-round="${open}">Odaberi</button></div>`;
+}
 function renderRound(d){
  const p=d.myPick,disabled=d.round.locked||state.boot.settings.picks_enabled!=='1';
  let pick='';
@@ -365,7 +378,7 @@ function renderRound(d){
  }else if(p){pick+=pickSummary(p,d);}
  else pick+='<p class="muted">Nema spremljenog odabira.</p>';
 
- const fixtures=d.fixtures.map(f=>fixtureHtml(f,p)).join('');
+ const fixtures=[...d.fixtures].sort((a,b)=>fixtureLive(b)-fixtureLive(a)).map(f=>fixtureHtml(f,p)).join('');
  const notPicked=d.players.filter(x=>!x.chosen);
  let right='';
  if(d.round.revealed){
@@ -378,7 +391,7 @@ function renderRound(d){
  right+=`<div class="card"><div class="card-head"><h2>Nisu birali</h2><span class="pill pink">${notPicked.length}</span></div><div class="not-picked">${notPicked.map(x=>`<span>${esc(x.name)}</span>`).join('')||'<div class="green">Svi su odabrali ✓</div>'}</div></div>`;
  right+=renderRoundPickStats(d);
 
- $('#main').innerHTML=hero('Kolo '+d.round.number,'Rok: '+formatTime(d.round.deadline),d.round.locked?'ZAKLJUČANO':'OTVORENO')+roundCountdownCard()+`<div class="grid"><div><div class="card"><div class="card-head"><h2>Tvoj odabir</h2><span class="badge ${d.round.locked?'lock':'open'}">${d.round.locked?'ZAKLJUČANO':'OTVORENO'}</span></div>${pick}</div>${mobileRoundDashboard(d)}<div class="card"><div class="card-head"><h2>Raspored</h2><span class="pill">${d.fixtures.length} utakmica</span></div><div class="fixtures">${fixtures||empty('Raspored nije uvezen.')}</div></div></div><div>${right}</div></div>`;
+ $('#main').innerHTML=hero('Kolo '+d.round.number,'Rok: '+formatTime(d.round.deadline),d.round.locked?'ZAKLJUČANO':'OTVORENO')+nextPickCard(d)+roundCountdownCard()+`<div class="grid"><div><div class="card"><div class="card-head"><h2>Tvoj odabir</h2><span class="badge ${d.round.locked?'lock':'open'}">${d.round.locked?'ZAKLJUČANO':'OTVORENO'}</span></div>${pick}</div>${mobileRoundDashboard(d)}<div class="card"><div class="card-head"><h2>Raspored</h2><span class="pill">${d.fixtures.length} utakmica</span></div><div class="fixtures">${fixtures||empty('Raspored nije uvezen.')}</div></div></div><div>${right}</div></div>`;
  startRoundCountdown(d);
  if(roundComplete(d))setTimeout(()=>showRoundWinnerPopup(d),80);
 }
@@ -672,7 +685,7 @@ document.addEventListener('click',async e=>{
  if(b.dataset.round){state.round=Number(b.dataset.round);load(state.view==='system'?'system':'round');return;}
  if(b.dataset.pickTeam){const hidden=$('#pick-team'),label=$('#team-picker-current'),menu=$('#team-picker-menu');hidden.value=b.dataset.pickTeam;label.innerHTML=clubBadge(b.dataset.pickName,'sm')+`<span>${esc(b.dataset.pickName)}</span>`;menu.querySelectorAll('.team-picker-option').forEach(x=>x.classList.toggle('selected',x===b));menu.classList.remove('open');return;}
  const a=b.dataset.action;
- if(b.dataset.mobileTab){const tab=b.dataset.mobileTab;if(tab==='more'){setMenu(!$('#nav').classList.contains('open'));return;}if(tab==='round'){state.selectedSeason=Number(state.boot.season);state.round=state.boot.currentRound;state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;await load('round');return;}if(tab==='results'){state.selectedSeason=Number(state.boot.season);state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('results');return;}if(tab==='mine'){state.selectedSeason=Number(state.boot.season);state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('mine');return;}}
+ if(b.dataset.mobileTab){const tab=b.dataset.mobileTab;if(tab==='more'){setMenu(!$('#nav').classList.contains('open'));return;}if(tab==='round'){state.selectedSeason=Number(state.boot.season);state.round=homeRound();state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;await load('round');return;}if(tab==='results'){state.selectedSeason=Number(state.boot.season);state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('results');return;}if(tab==='mine'){state.selectedSeason=Number(state.boot.season);state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('mine');return;}}
  if(a==='back'){navigation.back();return;}
  if(a==='show-registration'){const f=$('#registration-form');if(f&&!b.disabled){f.hidden=false;f.elements.name.focus();}return;}
  if(a==='cancel-registration'){const f=$('#registration-form');if(f){f.reset();f.hidden=true;}const x=$('#registration-error');if(x)x.textContent='';return;}
@@ -682,7 +695,7 @@ document.addEventListener('click',async e=>{
  if(a==='cancel-pick-edit'){state.editingPick=null;renderRound(state.roundData);return;}
  if(a==='logout'){pushLogout();b.disabled=true;try{await api('/logout',{});setMenu(false);showLogin();}catch(e){toast('Odjava nije uspjela: '+e.message);}finally{b.disabled=false;}return;}
  if(a==='push'){await mutation(b,async()=>{await togglePush();});return;}
- if(a==='home'){state.selectedSeason=Number(state.boot.season);state.round=state.boot.currentRound;state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;await load('round');return;}
+ if(a==='home'){state.selectedSeason=Number(state.boot.season);state.round=homeRound();state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;await load('round');return;}
  if(a==='refresh'){await load();return;}
  if(a==='close-dialog'){$('#password-dialog').close();return;}
  if(a==='reset-fixture'){$('#fixture-form').reset();$('#fixture-form').elements.id.value='';$('#fixture-form-title').textContent='Nova utakmica';return;}
