@@ -176,7 +176,9 @@ async function load(view=state.view,silent=false,historyMode='push'){
  if(silent&&view==='admin'&&adminFormOpen())return;
  rememberAdminPanels(view);
  state.view=view;if(!silent&&historyMode!=='skip')navigation.record(currentRoute());
- nav();setMenu(false);const seq=++state.sequence;if(!silent)$('#main').innerHTML='<div class="loading"><div class="spinner"></div>Ucitavam podatke...</div>';
+ nav();setMenu(false);const seq=++state.sequence,main=$('#main');
+ // Switching screens keeps the old content visible (dimmed) until the new data arrives, instead of blanking to a spinner.
+ if(!silent){if(main.querySelector?.('.hero,.card')){main.classList.add('is-loading');main.setAttribute('aria-busy','true');}else main.innerHTML='<div class="loading"><div class="spinner"></div>Učitavam podatke...</div>';}
  try{let data;
   if(view==='rules'){renderRules();}
   if(view==='archive'){data=await api('/archive?season='+state.selectedSeason+'&scope='+state.archiveScope);if(seq!==state.sequence)return;renderArchive(data);}
@@ -187,7 +189,8 @@ async function load(view=state.view,silent=false,historyMode='push'){
   if(view==='standings'){data=await api('/standings');if(seq!==state.sequence||refreshSnapshot(view,data,silent))return;renderStandings(data);}
   if(view==='admin'){data=await api('/admin/panel');if(seq!==state.sequence||silent&&(state.busy||adminFormOpen())||refreshSnapshot(view,data,silent))return;state.admin=data;renderAdmin();}
   if(view==='system'){const x=await Promise.all([api('/admin/teams'),api('/round/'+state.round),api('/admin/points-diagnostics?round='+state.round)]);if(seq!==state.sequence)return;state.teams=x[0].teams;state.roundData=x[1];state.pointsDiagnostics=x[2];renderSystem();}
- }catch(e){if(!silent&&seq===state.sequence)$('#main').innerHTML=`<div class="error" role="alert">${esc(e.message)}</div><button data-action="refresh">Pokusaj ponovno</button>`;}
+ }catch(e){if(!silent&&seq===state.sequence)$('#main').innerHTML=`<div class="error" role="alert">${esc(e.message)}</div><button data-action="refresh">Pokušaj ponovno</button>`;}
+ finally{if(seq===state.sequence){main.classList?.remove('is-loading');main.removeAttribute?.('aria-busy');}}
 }
 function liveWindowOpen(){
  const now=Math.floor(Date.now()/1000);

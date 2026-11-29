@@ -496,7 +496,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261128-active-round1'));
+ assert(html.includes('/app.js?v=20261129-keep-content1'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -717,7 +717,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const checker=fs.readFileSync(new URL('../public/js/version-check.js',import.meta.url),'utf8');
  assert(checker.includes('kzm-version-check'),'Auto-update script should live in public/js/version-check.js');
  assert(html.includes('<script src="/js/version-check.js" defer></script>'),'HTML should load the auto-update script');
- assert(html.includes('app.js?v=20261128-active-round1'));
+ assert(html.includes('app.js?v=20261129-keep-content1'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
