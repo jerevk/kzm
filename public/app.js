@@ -1,4 +1,4 @@
-import {createPushManager} from './js/push.js';
+import {createPushManager} from './js/push.js?v=20261201-native-push1';
 import {createNavigation} from './js/navigation.js?v=20261123-back1';
 import {getSeasonClubRanking} from './js/season-rules.js?v=20261123-clubs1';
 import {createServerClock,getRoundCountdown} from './js/countdown.js?v=20261123-player1';
@@ -147,7 +147,7 @@ async function loadLoginPlayers(){
   filterLoginPlayers($('#login-search')?.value||'');renderRegistrationEntry();
  }catch(e){select.innerHTML='<option value="">Ne mogu učitati igrače</option>';state.registration=null;renderRegistrationEntry();}
 }
-function showLogin(){state.boot=null;state.sequence++;stopRoundCountdown();roundCountdownContext=null;navigation.stop();rememberAdminPanels(null);closeNavigationOverlays();$('#loading').hidden=true;$('#app').hidden=true;$('#login').hidden=false;$('#login-form').elements.password.value='';if($('#login-search'))$('#login-search').value='';const rf=$('#registration-form');if(rf){rf.hidden=true;rf.reset();}const re=$('#registration-error');if(re)re.textContent='';loadLoginPlayers();}
+function showLogin(){if(window.KzmAndroid)pushLogout();state.boot=null;state.sequence++;stopRoundCountdown();roundCountdownContext=null;navigation.stop();rememberAdminPanels(null);closeNavigationOverlays();$('#loading').hidden=true;$('#app').hidden=true;$('#login').hidden=false;$('#login-form').elements.password.value='';if($('#login-search'))$('#login-search').value='';const rf=$('#registration-form');if(rf){rf.hidden=true;rf.reset();}const re=$('#registration-error');if(re)re.textContent='';loadLoginPlayers();}
 function setMenu(open){const panel=$('#nav');panel.classList.remove('open');const v=$('#veil');v.hidden=true;v.classList.remove('open');if(open&&state.boot&&state.view!=='more')load('more');}
 function roundStatus(r){
  if(r.finished)return 'closed';

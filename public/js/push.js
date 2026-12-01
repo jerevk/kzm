@@ -1,3 +1,73 @@
+
+/** Native Android notifications use the app's origin-restricted WebView message bridge. */
+export function createNativePushManager({api,getPlayerId,getButton,toast},bridge){
+ let sequence=0,config=null,status={enabled:false,pending:false},generation=0,initializing=null;
+ const pending=new Map();
+ bridge.onmessage=event=>{
+  let value;try{value=JSON.parse(event.data);}catch{return;}
+  const request=pending.get(value.id);if(!request)return;
+  pending.delete(value.id);clearTimeout(request.timer);
+  if(value.ok)request.resolve(value);else request.reject(new Error(value.error||'Android obavijesti nisu dostupne.'));
+ };
+ function send(cmd,fields={},timeout=15000){
+  return new Promise((resolve,reject)=>{
+   const id=++sequence;
+   const timer=setTimeout(()=>{pending.delete(id);reject(new Error('Android nije odgovorio. Pokušaj ponovno.'));},timeout);
+   pending.set(id,{resolve,reject,timer});
+   try{bridge.postMessage(JSON.stringify({id,cmd,...fields}));}
+   catch(e){pending.delete(id);clearTimeout(timer);reject(e);}
+  });
+ }
+ function updateButton(){
+  const button=getButton();if(!button)return;
+  const label=!config?.configured?'Uključi obavijesti':status.enabled?'Obavijesti uključene':status.pending?'Obavijesti se povezuju…':'Uključi obavijesti';
+  button.innerHTML='<span class="nav-icon">'+(status.enabled?'🔔':'🔕')+'</span> '+label;
+ }
+ async function initUser(){
+  const playerId=getPlayerId();if(!playerId)return;
+  const token=++generation;
+  initializing=(async()=>{
+   try{
+    const cfg=await api('/push/config');
+    if(token!==generation||playerId!==getPlayerId())return;
+    config=cfg;
+    if(cfg.configured){
+     const result=await send('init',{appId:cfg.appId,playerId});
+     if(token!==generation)return;
+     status=result;
+    }
+   }catch(e){console.warn('KZM Android push:',e?.message||e);}
+   if(token===generation)updateButton();
+  })();
+  await initializing;
+ }
+ async function refresh(){
+  if(!config?.configured||!getPlayerId())return;
+  const token=generation;
+  try{const result=await send('status');if(token===generation){status=result;updateButton();}}catch{}
+ }
+ async function toggle(){
+  if(initializing)await initializing;
+  if(!config?.configured)await initUser();
+  if(!config?.configured||!getPlayerId())throw new Error('Android obavijesti nisu konfigurirane.');
+  const token=generation;
+  if(status.enabled||status.pending||status.requested){
+   if(!confirm('Isključiti obavijesti na ovom uređaju?'))return;
+   const result=await send('disable');if(token!==generation)return;
+   status=result;updateButton();toast('Obavijesti su isključene.');return;
+  }
+  const result=await send('enable',{},120000);if(token!==generation)return;
+  status=result;updateButton();
+  toast(status.enabled?'Obavijesti su uključene.':status.pending?'Obavijesti se povezuju. Pričekaj potvrdu Android pretplate.':'Provjeri dopuštenje za obavijesti.');
+  if(status.pending){setTimeout(refresh,2000);setTimeout(refresh,10000);}
+ }
+ function logout(){
+  generation++;config=null;status={enabled:false,pending:false};initializing=null;
+  send('logout').catch(()=>{});updateButton();
+ }
+ if(typeof document!=='undefined')document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh();});
+ return {initUser,toggle,logout,updateButton};
+}
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 async function withTimeout(promise,ms,message){
@@ -11,6 +81,8 @@ async function withTimeout(promise,ms,message){
 }
 
 export function createPushManager({api,getPlayerId,getButton,toast}){
+ const native=typeof window!=='undefined'&&window.KzmAndroid;
+ if(native&&typeof native.postMessage==='function')return createNativePushManager({api,getPlayerId,getButton,toast},native);
  let config=null;
  let initPromise=null;
  let oneSignal=null;
