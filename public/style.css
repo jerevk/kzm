@@ -733,3 +733,8 @@ body:has(.kzm-team-sheet.open,.kzm-pick-confirm.open){overflow:hidden}
 .kzm-round-chips{min-width:0;--round-gap:7px;--round-width:calc((100% - 4 * var(--round-gap)) / 5);gap:var(--round-gap)}
 .kzm-round-chips::before,.kzm-round-chips::after{content:"";flex:0 0 max(0px,calc((100% - var(--round-width)) / 2 - var(--round-gap)));pointer-events:none}
 .kzm-round-chips button{flex:0 0 var(--round-width);min-width:0;scroll-snap-align:center}
+
+/* Home-only league identity above the cycle and round navigation. */
+.kzm-home-brand{display:flex;align-items:center;gap:10px;font-size:23px;line-height:1.15;font-weight:900;margin:0 0 5px}
+.kzm-home-brand img{display:block;width:44px;height:44px;object-fit:contain;flex:none}
+.kzm-home-brand span{min-width:0;overflow-wrap:anywhere}
