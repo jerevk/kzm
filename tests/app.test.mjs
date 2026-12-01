@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-maskable-icon8'));
+ assert(html.includes('/app.js?v=20261201-transparent-icon9'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-maskable-icon8'));
+ assert(html.includes('app.js?v=20261201-transparent-icon9'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -845,12 +845,12 @@ check('Home centers selected round horizontally and navigation labels match page
  center(null);center({querySelector:()=>null});
  assert(css.includes('scroll-snap-align:center'));assert(css.includes('--round-width:calc((100% - 4 * var(--round-gap)) / 5)'));assert(css.includes('flex:0 0 var(--round-width)'));assert(css.includes('calc((100% - var(--round-width)) / 2 - var(--round-gap))')); 
  for(const name of ['Početna','Tablica','Statistika','Postavke'])assert(html.includes('<span>'+name+'</span>'));
- assert(app.includes('<h1 class="kzm-page-title kzm-home-brand">'));assert(app.includes('<span>Ko zadnji magarac</span></h1>'));assert(app.includes('apple-touch-icon'));assert(css.includes('.kzm-home-brand img'));assert(!app.includes('<h1 class="kzm-page-title">Početna</h1>'));assert(app.includes("hero('Statistika'"));assert(app.includes("hero('Tablica'"));assert(html.includes('<h1 class="more-page-title">Postavke</h1>'));
+ assert(app.includes('<h1 class="kzm-page-title kzm-home-brand">'));assert(app.includes('<span>Ko zadnji magarac</span></h1>'));assert(app.includes('.drawer-logo img'));assert(css.includes('.kzm-home-brand img'));assert(!app.includes('<h1 class="kzm-page-title">Početna</h1>'));assert(app.includes("hero('Statistika'"));assert(app.includes("hero('Tablica'"));assert(html.includes('<h1 class="more-page-title">Postavke</h1>'));
 });
 
-check('PWA provides a full-bleed adaptive icon without changing app identity',()=>{
+check('PWA provides transparent original logo icons without changing app identity',()=>{
  const manifest=JSON.parse(fs.readFileSync(new URL('../public/manifest.webmanifest',import.meta.url),'utf8'));
  assert.equal(manifest.start_url,'/');assert.equal(manifest.name,'Ko zadnji magarac');
- assert(manifest.icons.some(i=>i.purpose==='maskable'&&i.sizes==='512x512'));
- for(const icon of manifest.icons){const bytes=fs.readFileSync(new URL('../public'+icon.src,import.meta.url));assert.equal(bytes.readUInt32BE(16),Number(icon.sizes.split('x')[0]));assert.equal(bytes.readUInt32BE(20),Number(icon.sizes.split('x')[1]));}
+ assert.deepEqual(manifest.icons.map(i=>i.purpose),['any','any']);assert(manifest.icons.every(i=>i.src.includes('kzm-transparent-')));
+ for(const icon of manifest.icons){const bytes=fs.readFileSync(new URL('../public'+icon.src,import.meta.url));assert.equal(bytes.readUInt32BE(16),Number(icon.sizes.split('x')[0]));assert.equal(bytes.readUInt32BE(20),Number(icon.sizes.split('x')[1]));assert.equal(bytes[25],6);}
 });
