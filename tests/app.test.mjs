@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-neighborhood1'));
+ assert(html.includes('/app.js?v=20261201-ranking-motion1'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-neighborhood1'));
+ assert(html.includes('app.js?v=20261201-ranking-motion1'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -774,4 +774,14 @@ check('Redesign rankings keep other players payment information private but pres
   const admin=await x.call('/results?scope=1',{cookie:x.adminCookie});
   assert.equal(admin.status,200);assert.equal(admin.data.rows.find(r=>r.id===owner).payments['1'],true);assert.equal(admin.data.rows.find(r=>r.id===x.userId).payments['1'],false);
  }finally{x.env.DB.close();}
+});
+
+check('Ranking shows cycle winner only after completion and omits the podium',()=>{
+ const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=app.indexOf('function renderCycleWinner('),end=app.indexOf('function showCycleWinnerPopup(',start);
+ const render=vm.runInNewContext(app.slice(start,end)+';renderCycleWinner',{esc:String});
+ assert.equal(render({cycleInfo:{id:2,finished:false,to:19,winners:[]}}),'');
+ assert.match(render({cycleInfo:{id:2,finished:true,winners:[{name:'Igrač',points:40}]}}),/Završen 2. krug/);
+ assert(!app.includes('function podiumHtml('));
+ assert(app.includes('duration:1800+Math.min(1400,Math.abs(old-target)*140)'));
 });

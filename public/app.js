@@ -322,7 +322,7 @@ function showRoundWinnerPopup(d){
 }
 function renderCycleWinner(d){
  const c=d.cycleInfo;if(!c)return '';
- if(!c.finished)return `<div class="card"><div class="card-head"><h2>Krug ${c.id} je u tijeku</h2><span class="pill">NEMA POBJEDNIKA</span></div><p class="muted">Pobjednik će biti proglašen tek kada završe sve utakmice ${c.to}. kola, posljednjeg kola ovog kruga.</p></div>`;
+ if(!c.finished)return '';
  if(!c.winners?.length)return '';
  return `<div class="cycle-winner"><div class="cycle-winner-icon">🏆</div><div><div class="cycle-winner-kicker">Završen ${c.id}. krug</div><div class="cycle-winner-name">${c.winners.length>1?'Pobjednici':'Pobjednik'}: ${esc(c.winners.map(x=>x.name).join(', '))}</div></div><div class="cycle-winner-score">${esc(c.winners[0].points)}<span>bodova</span></div></div>`;
 }
@@ -503,12 +503,8 @@ function animateRankingRows(){
  for(const r of rows){
   r.getAnimations?.().forEach(x=>x.cancel());
   const old=previous.indexOf(r),target=rows.indexOf(r),dy=(positions.get(rows[old])||0)-(positions.get(r)||0);
-  if(old!==target&&Number.isFinite(dy))r.animate?.([{transform:'translateY('+dy+'px)',opacity:.7},{transform:'translateY(0)',opacity:1}],{duration:420+Math.min(230,Math.abs(old-target)*24),easing:'cubic-bezier(.2,.8,.2,1)'});
+  if(old!==target&&Number.isFinite(dy))r.animate?.([{transform:'translateY('+dy+'px)',opacity:.7},{transform:'translateY(0)',opacity:1}],{duration:1800+Math.min(1400,Math.abs(old-target)*140),easing:'cubic-bezier(.35,.05,.25,1)'});
  }
-}
-function podiumHtml(d){
- const top=d.rows.slice(0,3);if(top.length<3)return '';
- return `<div class="card kzm-podium"><div class="card-head"><h2>Vodeći igrači</h2><span class="pill">${d.cycleInfo?.finished?'Konačni':'Trenutni'} poredak</span></div><div class="kzm-podium-grid">${[top[1],top[0],top[2]].map(r=>`<div class="kzm-podium-place ${r===top[0]?'first':''}"><span>${Number(r.place)}. mjesto</span><strong>${esc(r.name)}</strong><b>${Number(r.points)} <small>bod.</small></b></div>`).join('')}</div></div>`;
 }
 function renderResults(d,silent=false){
  const cycleBlock=renderCycleWinner(d);
@@ -522,7 +518,7 @@ function renderResults(d,silent=false){
   <td class="ranking-col-player"><div class="ranking-player-line"><strong>${esc(r.name)}</strong></div>${r.active?'':'<span class="ranking-inactive">Neaktivan</span>'}<div class="ranking-mobile-details"><span class="ranking-mobile-double">${doubles}</span><span class="ranking-mobile-payments">${payment}</span></div><div class="ranking-form-mobile">${pickFormDots(r.form)}</div></td>
   <td class="ranking-col-form">${pickFormDots(r.form)}</td><td class="ranking-col-double">${doubles}</td><td class="ranking-col-payment"><div class="ranking-payments">${payment}</div></td><td class="ranking-col-points points right"><strong>${Number(r.points)}</strong><small class="ranking-points-unit">bod.</small></td></tr>`;
  }).join('');
- $('#main').innerHTML=hero('Tablica',state.scope==='all'?'Ukupni poredak cijele sezone':`Poredak ${state.scope}. kruga`)+scopeSelect()+cycleBlock+podiumHtml(d)+`<div class="card cycle-results-card"><div class="card-head"><h2>${state.scope==='all'?'Ukupna tablica':(d.cycleInfo?.finished?'Rezultat':'Trenutni poredak')+' '+state.scope+'. kruga'}</h2>${state.scope!=='all'?`<span class="pill ${d.cycleInfo?.finished?'green':''}">Kola ${d.cycleInfo?.from||''}–${d.cycleInfo?.to||''}</span>`:''}</div><div class="kzm-ranking-note"><p class="fine ranking-note">${esc(comparison)} Igrači s jednakim brojem bodova dijele mjesto.</p>${d.comparison?'<button type="button" class="secondary small-btn" data-action="replay-ranking">Ponovi animaciju</button>':''}</div><div class="table-wrap ranking-table-wrap"><table class="ranking-table"><thead><tr><th class="ranking-col-place">Mjesto</th><th class="ranking-col-player">Igrač</th><th class="ranking-col-form">Forma</th><th class="ranking-col-double">DOUBLE (kolo)</th><th class="ranking-col-payment">Uplata${state.scope==='all'?' K1 / K2 / K3 / K4':''}</th><th class="ranking-col-points right">Bodovi</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+ $('#main').innerHTML=hero('Tablica',state.scope==='all'?'Ukupni poredak cijele sezone':`Poredak ${state.scope}. kruga`)+scopeSelect()+cycleBlock+`<div class="card cycle-results-card"><div class="card-head"><h2>${state.scope==='all'?'Ukupna tablica':(d.cycleInfo?.finished?'Rezultat':'Trenutni poredak')+' '+state.scope+'. kruga'}</h2>${state.scope!=='all'?`<span class="pill ${d.cycleInfo?.finished?'green':''}">Kola ${d.cycleInfo?.from||''}–${d.cycleInfo?.to||''}</span>`:''}</div><div class="kzm-ranking-note"><p class="fine ranking-note">${esc(comparison)} Igrači s jednakim brojem bodova dijele mjesto.</p>${d.comparison?'<button type="button" class="secondary small-btn" data-action="replay-ranking">Ponovi animaciju</button>':''}</div><div class="table-wrap ranking-table-wrap"><table class="ranking-table"><thead><tr><th class="ranking-col-place">Mjesto</th><th class="ranking-col-player">Igrač</th><th class="ranking-col-form">Forma</th><th class="ranking-col-double">DOUBLE (kolo)</th><th class="ranking-col-payment">Uplata${state.scope==='all'?' K1 / K2 / K3 / K4':''}</th><th class="ranking-col-points right">Bodovi</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
  if(d.comparison&&!silent)requestAnimationFrame(animateRankingRows);
  if(d.cycleInfo?.finished)setTimeout(()=>showCycleWinnerPopup(d),80);
 }
