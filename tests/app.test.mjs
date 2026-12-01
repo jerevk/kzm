@@ -488,12 +488,12 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(app.includes('state.dashboard=data.overview||null'));
  assert(app.includes("if(Number(d?.round?.number)!==Number(state.boot?.currentRound))return ''"));
  assert(app.includes("dashboard-deadline"));
- assert(app.includes("if(tab==='more'){setMenu("));
+ assert(app.includes("if(tab==='more'){await load('more')"));
  assert(app.includes("state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('results')"));
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-png-restore1'));
+ assert(html.includes('/app.js?v=20261201-more-page1'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-png-restore1'));
+ assert(html.includes('app.js?v=20261201-more-page1'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;

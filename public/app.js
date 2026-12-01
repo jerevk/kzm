@@ -71,10 +71,10 @@ function normalizeRoute(value){
  const cycle=cycles.some(c=>Number(c.id)===Number(route.cycle))?Number(route.cycle):Number(rounds.find(r=>Number(r.number)===round)?.cycle||1);
  const scopes=['all','1','2','3','4'];
  let selectedSeason=[season,season-1].includes(Number(route.selectedSeason))?Number(route.selectedSeason):season;
- let view=['round','results','mine','stats','standings','rules','archive','admin','system'].includes(route.view)?route.view:'round';
+ let view=['round','results','mine','stats','standings','rules','archive','admin','system','more'].includes(route.view)?route.view:'round';
  if(['admin','system'].includes(view)&&!boot?.user?.admin){view='round';selectedSeason=season;}
  if(view==='archive'&&selectedSeason===season)selectedSeason=season-1;
- if(selectedSeason!==season&&!['archive','rules'].includes(view))view='archive';
+ if(selectedSeason!==season&&!['archive','rules','more'].includes(view))view='archive';
  return {view,selectedSeason,round,cycle,scope:scopes.includes(String(route.scope))?String(route.scope):String(cycle),archiveScope:scopes.includes(String(route.archiveScope))?String(route.archiveScope):'all'};
 }
 function updateBackButton(canGoBack){const button=$('#back-nav');if(button)button.disabled=!canGoBack;}
@@ -148,7 +148,7 @@ async function loadLoginPlayers(){
  }catch(e){select.innerHTML='<option value="">Ne mogu učitati igrače</option>';state.registration=null;renderRegistrationEntry();}
 }
 function showLogin(){state.boot=null;state.sequence++;stopRoundCountdown();roundCountdownContext=null;navigation.stop();rememberAdminPanels(null);closeNavigationOverlays();$('#loading').hidden=true;$('#app').hidden=true;$('#login').hidden=false;$('#login-form').elements.password.value='';if($('#login-search'))$('#login-search').value='';const rf=$('#registration-form');if(rf){rf.hidden=true;rf.reset();}const re=$('#registration-error');if(re)re.textContent='';loadLoginPlayers();}
-function setMenu(open){$('#nav').classList.toggle('open',open);const v=$('#veil');v.hidden=!open;v.classList.toggle('open',open);const more=$('[data-mobile-tab="more"]');if(more){more.classList.toggle('active',open);more.setAttribute('aria-expanded',String(open));}}
+function setMenu(open){const panel=$('#nav');panel.classList.remove('open');const v=$('#veil');v.hidden=true;v.classList.remove('open');if(open&&state.boot&&state.view!=='more')load('more');}
 function nav(){
  const archived=Number(state.selectedSeason)!==Number(state.boot.season);
  const seasonSelect=$('#season-select');if(seasonSelect)seasonSelect.value=String(state.selectedSeason);
@@ -159,7 +159,7 @@ function nav(){
  $('#cycles').innerHTML=state.boot.cycles.map(c=>`<button data-cycle="${c.id}" class="${state.cycle===c.id?'active':''}">${c.id}. krug<small>Kola ${c.from}-${c.to}</small></button>`).join('');
  $('#rounds').innerHTML=state.boot.rounds.filter(r=>r.cycle===state.cycle).map(r=>`<button title="${r.locked?'Zakljucano':'Otvoreno'}" data-round="${r.number}" class="${state.round===r.number?'active':''}"><span class="round-status ${r.number===roundNow?'current':r.locked?'closed':'open'}"></span><span>${r.number}</span></button>`).join('');
  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===state.view));
- document.querySelectorAll('[data-mobile-tab]').forEach(b=>{const tab=b.dataset.mobileTab,selected=tab==='more'?$('#nav').classList.contains('open'):tab==='round'?state.view==='round':tab===state.view;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+ document.querySelectorAll('[data-mobile-tab]').forEach(b=>{const tab=b.dataset.mobileTab,selected=tab==='more'?state.view==='more':tab==='round'?state.view==='round':tab===state.view;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
  const admin=!!state.boot.user.admin;$('#admin-nav').hidden=!admin;$('#admin-section').hidden=!admin;
  const notices=[];
  if(state.boot.settings.picks_enabled!=='1')notices.push('SPREMANJE ODABIRA JE TRENUTNO ZAUSTAVLJENO');
@@ -193,9 +193,10 @@ async function load(view=state.view,silent=false,historyMode='push'){
  if(!silent||view!=='round')stopRoundCountdown();
  if(silent&&view==='admin'&&adminFormOpen())return;
  rememberAdminPanels(view);
- state.view=view;if(!silent&&historyMode!=='skip')navigation.record(currentRoute());
+ state.view=view;$('#nav')?.classList.toggle('more-page',view==='more');if(!silent&&historyMode!=='skip')navigation.record(currentRoute());
  nav();setMenu(false);$('#main').classList?.toggle('kzm-enter',!silent);const seq=++state.sequence;if(!silent)$('#main').innerHTML='<div class="loading"><div class="spinner"></div>Ucitavam podatke...</div>';
  try{let data;
+  if(view==='more'){$('#main').innerHTML='';}
   if(view==='rules'){renderRules();}
   if(view==='archive'){data=await api('/archive?season='+state.selectedSeason+'&scope='+state.archiveScope);if(seq!==state.sequence)return;renderArchive(data);}
   if(view==='round'){data=await api('/round/'+state.round);if(seq!==state.sequence||(silent&&!data.round.locked&&(state.busy||pickFormHasUnsavedChanges()))||refreshSnapshot(view,data,silent))return;state.dashboard=data.overview||null;state.roundData=data;rememberRoundClock(data);renderRound(data);}
@@ -711,11 +712,6 @@ $('#login-search')?.addEventListener('input',e=>filterLoginPlayers(e.target.valu
 $('#veil').addEventListener('click',()=>setMenu(false));
 $('#winner-popup-host').addEventListener('click',e=>{if(e.target.classList.contains('winner-popup-backdrop')||e.target.closest('[data-action="close-winner"]'))closeWinnerPopup();});
 $('#wake-popup-host').addEventListener('click',e=>{if(e.target.classList.contains('wake-popup-backdrop')||e.target.closest('[data-action="close-wake"]'))closeWakeUpPopup();});
-(function initDrawerSwipe(){
- let sx=0,sy=0,tracking=false,mode='';
- document.addEventListener('touchstart',e=>{if(!e.touches||e.touches.length!==1)return;const t=e.touches[0],drawer=$('#nav'),open=drawer?.classList.contains('open');if(!open&&t.clientX<=28){tracking=true;mode='open';sx=t.clientX;sy=t.clientY;}else if(open){tracking=true;mode='close';sx=t.clientX;sy=t.clientY;}},{passive:true});
- document.addEventListener('touchend',e=>{if(!tracking||!e.changedTouches||!e.changedTouches.length){tracking=false;return;}const t=e.changedTouches[0],dx=t.clientX-sx,dy=Math.abs(t.clientY-sy);if(Math.abs(dx)>70&&Math.abs(dx)>dy*1.2){if(mode==='open'&&dx>0)setMenu(true);if(mode==='close'&&dx<0)setMenu(false);}tracking=false;mode='';},{passive:true});
-})();
 const themePreference=()=>{
  try{const v=localStorage.getItem('kzm_theme');return ['light','dark','system'].includes(v)?v:'system';}catch{return 'system';}
 };
@@ -759,11 +755,11 @@ document.addEventListener('click',async e=>{
   menu.classList.remove('open');updatePickConfirmation();$('#pick-confirm')?.classList.add('open');return;
  }
  const a=b.dataset.action;
- if(b.dataset.mobileTab){const tab=b.dataset.mobileTab;if(tab==='more'){setMenu(!$('#nav').classList.contains('open'));return;}if(tab==='round'){state.selectedSeason=Number(state.boot.season);state.round=state.boot.currentRound;state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;await load('round');return;}if(tab==='results'){state.selectedSeason=Number(state.boot.season);state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('results');return;}if(tab==='mine'){state.selectedSeason=Number(state.boot.season);state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('mine');return;}}
+ if(b.dataset.mobileTab){const tab=b.dataset.mobileTab;if(tab==='more'){await load('more');return;}if(tab==='round'){state.selectedSeason=Number(state.boot.season);state.round=state.boot.currentRound;state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;await load('round');return;}if(tab==='results'){state.selectedSeason=Number(state.boot.season);state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('results');return;}if(tab==='mine'){state.selectedSeason=Number(state.boot.season);state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('mine');return;}}
  if(a==='back'){navigation.back();return;}
  if(a==='show-registration'){const f=$('#registration-form');if(f&&!b.disabled){f.hidden=false;f.elements.name.focus();}return;}
  if(a==='cancel-registration'){const f=$('#registration-form');if(f){f.reset();f.hidden=true;}const x=$('#registration-error');if(x)x.textContent='';return;}
- if(a==='menu'){setMenu(!$('#nav').classList.contains('open'));return;}
+ if(a==='menu'){await load('more');return;}
  if(a==='team-picker'){if(!b.disabled&&!state.busy){$('#pick-confirm')?.classList.remove('open');$('#team-picker-menu')?.classList.add('open');}return;}
  if(a==='close-picker'){if(state.busy)return;$('#team-picker-menu')?.classList.remove('open');$('#pick-confirm')?.classList.remove('open');state.editingPick=null;renderRound(state.roundData);return;}
  if(a==='back-to-picker'){if(!state.busy){$('#pick-confirm')?.classList.remove('open');$('#team-picker-menu')?.classList.add('open');}return;}

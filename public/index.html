@@ -52,10 +52,10 @@
       window.addEventListener('focus',checkPublishedVersion);
     })();
   </script>
-  <link rel="stylesheet" href="/style.css?v=20261201-png-restore1">
+  <link rel="stylesheet" href="/style.css?v=20261201-more-page1">
   <link rel="manifest" href="/manifest.webmanifest">
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-  <script type="module" src="/app.js?v=20261201-png-restore1"></script>
+  <script type="module" src="/app.js?v=20261201-more-page1"></script>
 </head>
 <body>
   <div id="loading" class="loading-screen">
@@ -99,7 +99,7 @@
     <div class="topbar">
       <button class="back-nav" id="back-nav" data-action="back" type="button" title="Prethodni prikaz" aria-label="Natrag na prethodni prikaz" disabled>&#8592;</button>
       <button class="hamb" data-action="menu" aria-label="Izbornik">&#9776;</button>
-      <div class="top-kzm-mark" aria-hidden="true">KZM</div><div class="top-title">Ko zadnji magarac<small id="top-season-label">Premier League</small></div>
+      <div class="top-kzm-mark"><img src="https://kzm-push-bridge.djerkic10.workers.dev/assets/kzm-logo-v1.png" alt="Ko zadnji magarac"></div><div class="top-title">Ko zadnji magarac<small id="top-season-label">Premier League</small></div>
       <div class="top-user" id="user-name"></div>
       <button class="refresh" data-action="home" title="Trenutno kolo" aria-label="Vrati na trenutno kolo">&#8962;</button>
     </div>
@@ -107,7 +107,7 @@
     <div id="safety-banner" class="notice" hidden></div>
     <div id="veil" class="overlay" hidden></div>
 
-    <aside id="nav" class="drawer">
+    <aside id="nav" class="drawer" aria-label="Više mogućnosti"><h1 class="more-page-title">Više</h1>
       <div class="drawer-head">
         <div class="drawer-logo"><img src="https://kzm-push-bridge.djerkic10.workers.dev/assets/kzm-logo-v1.png" alt="Logo Ko zadnji magarac" width="192" height="192"></div>
         <strong>Ko zadnji magarac</strong>
@@ -132,7 +132,7 @@
 
       <div class="nav-section">
         <div class="nav-label">Liga</div>
-        <button class="nav-item" data-view="standings"><span class="nav-icon">&#127942;</span> Premier League uzivo</button>
+        <button class="nav-item" data-view="standings"><span class="nav-icon">&#127942;</span> Premier League uživo</button>
         <button class="nav-item" data-view="mine"><span class="nav-icon">&#127919;</span> Moji odabiri i statistika</button>
         <button class="nav-item" data-view="results"><span class="nav-icon">&#128202;</span> Tablica</button>
         <button class="nav-item" data-view="stats"><span class="nav-icon">&#128200;</span> Statistika</button>
@@ -150,7 +150,7 @@
       </div>
 
       <div class="nav-section">
-        <div class="nav-label">Racun</div>
+        <div class="nav-label">Račun</div>
         <button class="nav-item" data-action="push" id="push-nav"><span class="nav-icon">🔕</span> Uključi obavijesti</button>
         <button class="nav-item" data-action="logout"><span class="nav-icon">&#8617;</span> Odjava</button>
       </div>
@@ -173,7 +173,7 @@
       <button type="button" data-mobile-tab="round" aria-label="Aktualno kolo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg><span>Kolo</span></button>
       <button type="button" data-mobile-tab="results" aria-label="Ukupna tablica"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21V10H3v11M14 21V3h-4v18M21 21v-9h-4v9M2 21h20"/></svg><span>Tablica</span></button>
       <button type="button" data-mobile-tab="mine" aria-label="Moji odabiri i statistika"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2c0-4 3-6 8-6s8 2 8 6v2"/></svg><span>Moji</span></button>
-      <button type="button" data-mobile-tab="more" aria-label="Otvori izbornik" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg><span>Više</span></button>
+      <button type="button" data-mobile-tab="more" aria-label="Više mogućnosti"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg><span>Više</span></button>
     </nav>
 
   </section>
