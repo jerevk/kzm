@@ -1,1 +1,29 @@
-{"name":"Ko zadnji magarac","short_name":"KZM","start_url":"/","display":"standalone","background_color":"#37003c","theme_color":"#37003c","lang":"hr","icons":[{"src":"https://kzm-push-bridge.djerkic10.workers.dev/assets/kzm-logo-v1.png","sizes":"192x192","type":"image/png"}]}
+{
+  "name": "Ko zadnji magarac",
+  "short_name": "KZM",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#37003c",
+  "theme_color": "#37003c",
+  "lang": "hr",
+  "icons": [
+    {
+      "src": "/icons/kzm-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/kzm-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/kzm-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
