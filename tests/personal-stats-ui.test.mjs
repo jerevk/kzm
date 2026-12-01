@@ -45,30 +45,24 @@ test('Personal stats and history use the selected cycle, while all includes ever
  ];
  x.renderMine({rows});
  assert.match(x.main.innerHTML,/2 završenih odabira · 1 čeka ishod · 1 potvrđenih bodova/);
- assert.match(card(x.main.innerHTML,'DOUBLE · P / R / B'),/>1 \/ 0 \/ 1</);
- assert.match(card(x.main.innerHTML,'DOUBLE · P / R / B'),/50 % pobjeda/);
- assert.match(card(x.main.innerHTML,'Najbolje kolo'),/>Kolo 1</);
+ assert.match(card(x.main.innerHTML,'Klub s najviše bodova'),/Kolo 1</);
  assert.doesNotMatch(x.main.innerHTML,/Other cycle/);
+ assert.doesNotMatch(x.main.innerHTML,/<h3>DOUBLE|<h3>Najbolje kolo/);
  assert.doesNotMatch(card(x.main.innerHTML,'Klub s najviše bodova'),/Live club/);
  x.state.scope='all';x.renderMine({rows});
  assert.match(x.main.innerHTML,/3 završenih odabira · 1 čeka ishod · 10 potvrđenih bodova/);
- assert.match(card(x.main.innerHTML,'DOUBLE · P / R / B'),/>2 \/ 0 \/ 1</);
- assert.match(card(x.main.innerHTML,'DOUBLE · P / R / B'),/66,7 % pobjeda/);
- assert.match(card(x.main.innerHTML,'Najbolje kolo'),/>Kolo 11</);
  assert.match(x.main.innerHTML,/Other cycle/);
+ assert.match(card(x.main.innerHTML,'Klub s najviše bodova'),/Kolo 11</);
 });
 
 test('Empty and all-zero statistics distinguish unavailable rates from zero success',()=>{
  const x=setup();x.renderMine({rows:[]});
  assert.match(card(x.main.innerHTML,'Pobjede / Remi / Bez bodova'),/>–</);
- assert.match(card(x.main.innerHTML,'DOUBLE · P / R / B'),/>–</);
  assert.doesNotMatch(x.main.innerHTML,/0 \/ 0|NaN|Infinity/);
  assert.match(x.main.innerHTML,/Nema odabira za ovaj prikaz/);
  x.renderMine({rows:[pick(1,1,'Arsenal',0,1,1),pick(2,1,'Chelsea',0,true)]});
  assert.match(card(x.main.innerHTML,'Pobjede / Remi / Bez bodova'),/>0 \/ 0 \/ 2</);
  assert.match(card(x.main.innerHTML,'Pobjede / Remi / Bez bodova'),/0 % pobjeda/);
- assert.match(card(x.main.innerHTML,'DOUBLE · P / R / B'),/>0 \/ 0 \/ 1</);
- assert.match(card(x.main.innerHTML,'Najbolje kolo'),/>–</);
  assert.match(card(x.main.innerHTML,'Klub s najviše bodova'),/>–</);
 });
 
@@ -78,11 +72,12 @@ test('Tied best rounds and clubs remain visible with per-round and per-club tota
   pick(3,1,'Bournemouth',6,true),pick(1,1,'Arsenal',3,true),
   pick(5,1,'Bournemouth',0,true)
  ]});
- assert.match(card(x.main.innerHTML,'Najbolja kola'),/>Kola 3, 4</);
- assert.match(card(x.main.innerHTML,'Najbolja kola'),/6 bodova po kolu/);
  assert.match(card(x.main.innerHTML,'Klubovi s najviše bodova'),/test-Arsenal\.png/);
  assert.match(card(x.main.innerHTML,'Klubovi s najviše bodova'),/test-Bournemouth\.png/);
  assert.match(card(x.main.innerHTML,'Klubovi s najviše bodova'),/test-Chelsea\.png/);
+ assert.match(card(x.main.innerHTML,'Klubovi s najviše bodova'),/Kola 1, 2</);
+ assert.match(card(x.main.innerHTML,'Klubovi s najviše bodova'),/Kolo 3</);
+ assert.match(card(x.main.innerHTML,'Klubovi s najviše bodova'),/Kolo 4</);
  assert.equal((card(x.main.innerHTML,'Klubovi s najviše bodova').match(/<strong>6 <small>bod\.<\/small><\/strong>/g)||[]).length,3);
 });
 
@@ -114,6 +109,5 @@ test('Personal statistics display scoring draws separately from wins',()=>{
  const x=setup();
  x.renderMine({rows:[{...pick(1,1,'Arsenal',1,true),base:3,home_score:1,away_score:1},{...pick(2,1,'Chelsea',2,true,1),base:4,home_score:0,away_score:0},pick(3,1,'Bournemouth',5,true)]});
  assert.match(card(x.main.innerHTML,'Pobjede / Remi / Bez bodova'),/>1 \/ 2 \/ 0</);
- assert.match(card(x.main.innerHTML,'DOUBLE · P / R / B'),/>0 \/ 1 \/ 0</);
  assert.match(x.main.innerHTML,/8 potvrđenih bodova/);
 });
