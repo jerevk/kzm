@@ -17,15 +17,15 @@ jobs:
           set -euo pipefail
           cat > "$RUNNER_TEMP/usage-public.pem" <<'PEM'
           -----BEGIN PUBLIC KEY-----
-          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAujNUF8+s8mkhHIfCCDS/
-          vJ9mXQ9sdsuYzro/Si6mZUWhvUnaFCy1aXS6JWKqTnL+ABn9RC5jspoZ1olC+tXY
-          jlSdcjXj5eTyFy1B9MAV3DOxRmKInP/ldbXnHujqc7LnG8AUg18E26R6iSHCG65e
-          ALzq6PIz76TcN/nIvy6Si56ya+eiEZ/SbtxrG9S1nAYIzY5liRWa3rQBTISZ5Sc7
-          X9nKlkSFVlAFOWBU1AIZh9fW6zu0XWT9d4ylu9DBTYyWen5Ho3sgH2KemeVov0eV
-          aMlknFNxSE0KFFrejwQdm+I4Kiymsgw3lnltl07T9N8Z75moCvRYTVeHZp8pXq9Z
-          zB78g646NTNDeSQi7gc9LnhZoA1w21htxQw7nniQ6kXo4U3bRdxIZshRSe8ju1sF
-          aMcOomNi03jm2+gsu4GxEuVdRvUfHq50NXj86mv7gK9Fd5HvXXaMrAYtTfQc8GnK
-          6E3ipmvM+C4bYR7yUAsujMUK9G9x01UFcmiOD3DZxFAzAgMBAAE=
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAxV9eOHTHy92JkcQIwVIh
+          cZk37xFb/7s3fLJsOdAFRaPjyQ+t+Ry26YglI9aKcqHhb0TFVSxuo4gtjeSMc8v1
+          WfntPKgkE+Zbthezc8s2GtiP4booLzUNftp0+IbofOUe+oSSFL4u0v2sEa0rZQmC
+          orJ9ougQIQ29pQvpxdWxrMxesfiRtUVNu+XEnpUk3AJOdQ5BDNb0er3hwGU6GDT3
+          KXRVTKW0X725a0Xq3RxoQVyvIziZ9VuEvlZiTjUFe8Gl6P0h5kb+SH9xvC5AL+F1
+          aFTceTvbcrl832ZIp9Ts3bHN4ESq2CQUR+jnGdyDEoFHc4LojC3u1X7osqmEnmiV
+          9DNUwAyUi5paQr8SqSY3FE4GpiiyeHPGah9TLwwISWXm4v0eng23EiBGoJypsl9W
+          Kx3EkLUurmdJq2SEcZaRUenyNSc7iTfQjvs3VJXL6VVY3ju/fp0nFHQCGuNYS78E
+          NutuyzKA7ubyjJjh7HheNVm4HtDiKJ4oRjICdzGrQiq3AgMBAAE=
           -----END PUBLIC KEY-----
           PEM
           python3 - <<'PY'
@@ -34,7 +34,7 @@ jobs:
           now=d.datetime.now(d.timezone.utc)
           cut=d.datetime.fromisoformat("2026-12-01T17:39:00+00:00")
           end=now.replace(second=0,microsecond=0)-d.timedelta(minutes=5)
-          before=cut-(end-cut)
+          before=cut-d.timedelta(hours=1)
           account="b055478d1b312f96b178fb0d7b1c9fb6"
           db="2f803839-6e9d-47ac-93a0-5d7412c0ec83"
           report={"utc":now.isoformat(),"cut":cut.isoformat(),"end":end.isoformat(),"before":before.isoformat()}
@@ -52,10 +52,10 @@ jobs:
                   report[label]={"error":type(e).__name__}
           def interval(start,stop):
               return 'datetime_geq:"'+start.isoformat().replace("+00:00","Z")+'",datetime_lt:"'+stop.isoformat().replace("+00:00","Z")+'"'
-          for label,start,stop in [("BEFORE",before,cut),("AFTER",cut,end)]:
+          for label,start,stop in [("BEFORE",before,cut),("AFTER_FIRST_HOUR",cut,cut+d.timedelta(hours=1)),("LAST_HOUR",end-d.timedelta(hours=1),end),("AFTER_TOTAL",cut,end)]:
               filt=interval(start,stop)+',databaseId:"'+db+'"'
               fetch(label,'d1AnalyticsAdaptiveGroups(limit:100,filter:{'+filt+'}){sum{rowsRead rowsWritten readQueries writeQueries}}')
-              fetch(label+"_MINUTES",'d1AnalyticsAdaptiveGroups(limit:1000,filter:{'+filt+'}){dimensions{datetimeMinute}sum{rowsRead rowsWritten}}')
+              fetch("WORKER_"+label,'workersInvocationsAdaptive(limit:1,filter:{'+interval(start,stop)+',scriptName:"kzm-novi-d9ad28"}){sum{requests errors}}')
           dates='date_geq:"'+str(now.date()-d.timedelta(days=2))+'",date_leq:"'+str(now.date())+'"'
           fetch("D1_KZM",'d1AnalyticsAdaptiveGroups(limit:100,filter:{'+dates+',databaseId:"'+db+'"},orderBy:[date_ASC]){dimensions{date} sum{rowsRead rowsWritten readQueries writeQueries}}')
           data=zlib.compress(json.dumps(report,separators=(",",":")).encode())
