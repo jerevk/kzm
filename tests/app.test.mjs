@@ -445,7 +445,7 @@ check('Admin can diagnose OneSignal subscriptions by player external ID without 
 check('Per-player push test reports missing valid OneSignal subscription instead of pretending success',async()=>{const x=await fresh();const old=globalThis.fetch;try{x.env.ONESIGNAL_APP_ID='app-test';x.env.ONESIGNAL_API_KEY='key-test';globalThis.fetch=async()=>Response.json({});const r=await x.call('/admin/push-test-player',{cookie:x.adminCookie,body:{playerId:x.userId}});assert.equal(r.status,409);assert.match(r.data.error,/nema aktivnu push pretplatu/i);}finally{globalThis.fetch=old;x.env.DB.close();}});
 check('Frontend exposes admin push diagnostics and per-player test controls',()=>{const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');assert(app.includes('data-action="push-diagnostics"'));assert(app.includes('data-push-test-player'));assert(app.includes("api('/admin/push-diagnostics')"));assert(app.includes("api('/admin/push-test-player'"));});
 
-check('Push framework is modularized behind dedicated frontend and backend services',()=>{const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),worker=fs.readFileSync(new URL('../src/worker.js',import.meta.url),'utf8'),push=fs.readFileSync(new URL('../public/js/push.js',import.meta.url),'utf8'),oneSignal=fs.readFileSync(new URL('../src/services/onesignal.js',import.meta.url),'utf8');assert(app.includes("import {createPushManager} from './js/push.js'"));assert(worker.includes("from './services/onesignal.js'"));assert(worker.includes("from './db.js'"));assert(push.includes('export function createPushManager'));assert(oneSignal.includes('export async function pushSend'));});
+check('Push framework is modularized behind dedicated frontend and backend services',()=>{const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),worker=fs.readFileSync(new URL('../src/worker.js',import.meta.url),'utf8'),push=fs.readFileSync(new URL('../public/js/push.js',import.meta.url),'utf8'),oneSignal=fs.readFileSync(new URL('../src/services/onesignal.js',import.meta.url),'utf8');assert(app.includes("import {createPushManager} from './js/push.js?v=20261201-native-push1'"));assert(worker.includes("from './services/onesignal.js'"));assert(worker.includes("from './db.js'"));assert(push.includes('export function createPushManager'));assert(oneSignal.includes('export async function pushSend'));});
 
 
 check('Opposing club picks mark both sides only after the round is revealed',()=>{
@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-native-push1'));
+ assert(html.includes('/app.js?v=20261201-bio1'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-native-push1'));
+ assert(html.includes('app.js?v=20261201-bio1'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;

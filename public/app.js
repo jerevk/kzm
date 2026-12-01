@@ -1,4 +1,5 @@
 import {createPushManager} from './js/push.js?v=20261201-native-push1';
+import {createBiometricControl} from './js/biometric.js?v=20261201-bio1';
 import {createNavigation} from './js/navigation.js?v=20261123-back1';
 import {getSeasonClubRanking} from './js/season-rules.js?v=20261123-clubs1';
 import {createServerClock,getRoundCountdown} from './js/countdown.js?v=20261123-player1';
@@ -181,6 +182,7 @@ const pushManager=createPushManager({
 const initPushUser=()=>pushManager.initUser();
 const togglePush=()=>pushManager.toggle();
 const pushLogout=()=>pushManager.logout();
+const biometric=createBiometricControl({bridge:window.KzmBiometric,getButton:()=>$('#biometric-nav'),toast});
 async function enter(restoreHistory=true){
  rankingAnimationShown=false;
  state.boot=await api('/bootstrap');state.selectedSeason=Number(state.boot.season);state.view='round';
@@ -195,6 +197,7 @@ async function enter(restoreHistory=true){
  lastBackgroundRefresh=Date.now();
  if(state.boot?.wakeUp?.active)setTimeout(()=>{if(state.boot)showWakeUpPopup(state.boot.wakeUp.message||'Magarac jedan probudi se!');},120);
  initPushUser();
+ biometric.refresh();
 }
 function scopeSelect(){return `<div class="scope-wrap"><label>Prikaži rezultat</label><select class="scope" aria-label="Odabir kruga" id="scope">${[1,2,3,4].map(c=>`<option value="${c}" ${state.scope===String(c)?'selected':''}>Krug ${c} · kola ${state.boot.cycles.find(x=>x.id===c)?.from||''}–${state.boot.cycles.find(x=>x.id===c)?.to||''}</option>`).join('')}<option value="all" ${state.scope==='all'?'selected':''}>Ukupna tablica · sva 4 kruga</option></select></div>`;}
 async function load(view=state.view,silent=false,historyMode='push'){
@@ -831,6 +834,7 @@ document.addEventListener('click',async e=>{
  if(a==='cancel-pick-edit'){state.editingPick=null;renderRound(state.roundData);return;}
  if(a==='logout'){pushLogout();b.disabled=true;try{await api('/logout',{});setMenu(false);showLogin();}catch(e){toast('Odjava nije uspjela: '+e.message);}finally{b.disabled=false;}return;}
  if(a==='push'){await mutation(b,async()=>{await togglePush();});return;}
+ if(a==='biometric'){await mutation(b,async()=>{await biometric.toggle();});return;}
  if(a==='home'){await goHome();return;}
  if(a==='refresh'){await load();return;}
  if(a==='close-dialog'){$('#password-dialog').close();return;}

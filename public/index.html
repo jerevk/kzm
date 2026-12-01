@@ -53,10 +53,10 @@
       window.addEventListener('focus',checkPublishedVersion);
     })();
   </script>
-  <link rel="stylesheet" href="/style.css?v=20261201-native-push1">
-  <link rel="manifest" href="/manifest.webmanifest?v=20261201-native-push1">
+  <link rel="stylesheet" href="/style.css?v=20261201-bio1">
+  <link rel="manifest" href="/manifest.webmanifest?v=20261201-bio1">
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-  <script type="module" src="/app.js?v=20261201-native-push1"></script>
+  <script type="module" src="/app.js?v=20261201-bio1"></script>
 </head>
 <body>
   <div id="loading" class="loading-screen">
@@ -137,6 +137,7 @@
       <div class="nav-section">
         <div class="nav-label">Račun</div>
         <button class="nav-item" data-action="push" id="push-nav"><span class="nav-icon">🔕</span> Uključi obavijesti</button>
+        <button class="nav-item" data-action="biometric" id="biometric-nav" hidden><span class="nav-icon">🔐</span> Biometrijsko otključavanje</button>
         <button class="nav-item" data-action="logout"><span class="nav-icon">&#8617;</span> Odjava</button>
       </div>
 
