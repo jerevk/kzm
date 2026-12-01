@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-ranking-once10'));
+ assert(html.includes('/app.js?v=20261201-home-transparent11'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-ranking-once10'));
+ assert(html.includes('app.js?v=20261201-home-transparent11'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -845,7 +845,7 @@ check('Home centers selected round horizontally and navigation labels match page
  center(null);center({querySelector:()=>null});
  assert(css.includes('scroll-snap-align:center'));assert(css.includes('--round-width:calc((100% - 4 * var(--round-gap)) / 5)'));assert(css.includes('flex:0 0 var(--round-width)'));assert(css.includes('calc((100% - var(--round-width)) / 2 - var(--round-gap))')); 
  for(const name of ['Početna','Tablica','Statistika','Postavke'])assert(html.includes('<span>'+name+'</span>'));
- assert(app.includes('<h1 class="kzm-page-title kzm-home-brand">'));assert(app.includes('<span>Ko zadnji magarac</span></h1>'));assert(app.includes('.drawer-logo img'));assert(css.includes('.kzm-home-brand img'));assert(!app.includes('<h1 class="kzm-page-title">Početna</h1>'));assert(app.includes("hero('Statistika'"));assert(app.includes("hero('Tablica'"));assert(html.includes('<h1 class="more-page-title">Postavke</h1>'));
+ assert(app.includes('<h1 class="kzm-page-title kzm-home-brand">'));assert(app.includes('<span>Ko zadnji magarac</span></h1>'));assert(app.includes('src="/icons/kzm-transparent-192.png"'));assert(!app.includes("$('.drawer-logo img')?.getAttribute('src')"));assert(css.includes('.kzm-home-brand img'));assert(!app.includes('<h1 class="kzm-page-title">Početna</h1>'));assert(app.includes("hero('Statistika'"));assert(app.includes("hero('Tablica'"));assert(html.includes('<h1 class="more-page-title">Postavke</h1>'));
 });
 
 check('PWA provides transparent original logo icons without changing app identity',()=>{
