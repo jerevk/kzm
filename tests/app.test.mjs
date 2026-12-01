@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-transparent-icon9'));
+ assert(html.includes('/app.js?v=20261201-ranking-once10'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-transparent-icon9'));
+ assert(html.includes('app.js?v=20261201-ranking-once10'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -853,4 +853,13 @@ check('PWA provides transparent original logo icons without changing app identit
  assert.equal(manifest.start_url,'/');assert.equal(manifest.name,'Ko zadnji magarac');
  assert.deepEqual(manifest.icons.map(i=>i.purpose),['any','any']);assert(manifest.icons.every(i=>i.src.includes('kzm-transparent-')));
  for(const icon of manifest.icons){const bytes=fs.readFileSync(new URL('../public'+icon.src,import.meta.url));assert.equal(bytes.readUInt32BE(16),Number(icon.sizes.split('x')[0]));assert.equal(bytes.readUInt32BE(20),Number(icon.sizes.split('x')[1]));assert.equal(bytes[25],6);}
+});
+
+check('Ranking movement animation is reserved for the first foreground table opening',()=>{
+ const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=app.indexOf('let rankingAnimationRun='),end=app.indexOf('async function animateRankingRows(',start);
+ const gate=()=>vm.runInNewContext(app.slice(start,end)+';claimFirstRankingAnimation',{});
+ const first=gate();assert.equal(first(true,{}),false);assert.equal(first(false,{}),true);assert.equal(first(false,{}),false);assert.equal(first(true,{}),false);
+ const withoutComparison=gate();assert.equal(withoutComparison(false,null),false);assert.equal(withoutComparison(false,{}),false);
+ assert(app.includes('if(claimFirstRankingAnimation(silent,d.comparison))'));
 });

@@ -182,6 +182,7 @@ const initPushUser=()=>pushManager.initUser();
 const togglePush=()=>pushManager.toggle();
 const pushLogout=()=>pushManager.logout();
 async function enter(restoreHistory=true){
+ rankingAnimationShown=false;
  state.boot=await api('/bootstrap');state.selectedSeason=Number(state.boot.season);state.view='round';
  state.round=state.boot.activeRound??state.boot.currentRound;state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;
  state.scope=String(state.cycle);state.archiveScope='all';state.editingPick=null;
@@ -513,7 +514,12 @@ function pickFormDots(form){
  }).join('');
  return `<div class="ranking-form-dots" aria-label="Pogodci i promašaji">${dots}</div>`;
 }
-let rankingAnimationRun=0,rankingAnimationBase=null;
+let rankingAnimationRun=0,rankingAnimationBase=null,rankingAnimationShown=false;
+function claimFirstRankingAnimation(silent,comparison){
+ if(silent||rankingAnimationShown)return false;
+ rankingAnimationShown=true;
+ return !!comparison;
+}
 async function animateRankingRows(){
  const run=++rankingAnimationRun;
  const body=$('.ranking-table tbody');
@@ -558,7 +564,10 @@ function renderResults(d,silent=false){
   <td class="ranking-col-form">${pickFormDots(r.form)}</td><td class="ranking-col-double">${doubles}</td><td class="ranking-col-payment"><div class="ranking-payments">${payment}</div></td><td class="ranking-col-points points right"><strong>${Number(r.points)}</strong><small class="ranking-points-unit">bod.</small></td></tr>`;
  }).join('');
  $('#main').innerHTML=hero('Tablica',state.scope==='all'?'Ukupni poredak cijele sezone':`Poredak ${state.scope}. kruga`)+scopeSelect()+cycleBlock+`<div class="card cycle-results-card"><div class="card-head"><h2>${state.scope==='all'?'Ukupna tablica':(d.cycleInfo?.finished?'Rezultat '+state.scope+'. kruga':state.scope+'. krug')}</h2>${state.scope!=='all'?`<span class="pill ${d.cycleInfo?.finished?'green':''}">Kola ${d.cycleInfo?.from||''}–${d.cycleInfo?.to||''}</span>`:''}</div><div class="table-wrap ranking-table-wrap"><table class="ranking-table"><thead><tr><th class="ranking-col-place">Mjesto</th><th class="ranking-col-player">Igrač</th><th class="ranking-col-form">Forma</th><th class="ranking-col-double">DOUBLE (kolo)</th><th class="ranking-col-payment">Uplata${state.scope==='all'?' K1 / K2 / K3 / K4':''}</th><th class="ranking-col-points right">Bodovi</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
- if(d.comparison&&!silent)requestAnimationFrame(animateRankingRows);
+ if(claimFirstRankingAnimation(silent,d.comparison)){
+  const run=rankingAnimationRun;
+  requestAnimationFrame(()=>{if(run===rankingAnimationRun&&state.view==='results')animateRankingRows();});
+ }
  if(d.cycleInfo?.finished)setTimeout(()=>showCycleWinnerPopup(d),80);
 }
 function renderPersonalStats(rows){
