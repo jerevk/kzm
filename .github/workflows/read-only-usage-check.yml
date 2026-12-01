@@ -1,0 +1,65 @@
+name: Read only encrypted analytics check
+on:
+  push:
+    branches: [diagnostics/usage-20261201]
+    paths: ['.github/workflows/read-only-usage-check.yml']
+permissions: {}
+jobs:
+  report:
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read Cloudflare analytics without modifying resources
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/usage-public.pem" <<'PEM'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAxi1ocMWDJxMklCHgnS76
+          S/YoWVfJahwpM/7oJgcAp76cm3m9K87Edjfoxtur/Z+vBrMLvMyJUbdN1DXucdfh
+          4X8HVDaIdj3xSnfmF3T9wSIPkrNG8mHJHdKMRhNEqAsh24gNWAjJXwq4YB3v4Pmf
+          uZOddCSWNmeYp+pNR/O2UPzmUPpc1Y+qsf9AIBW/pYZgApD+0dHiAK2cO1SexKOK
+          nOvzdGdpi5CJLqBlwYqLgOCXzbz+n+ncwsAMVfeEVaymBAtBPcyZ2ewe1yAn4x9v
+          25Su4WHshfS9LnNhkL3t2uimpODb3dzhImULv/urKXS/wafNIAVAy9FtHEYMWLaA
+          rKZsust3TMx83A4I+Jk5mrXdAf9un5MNEYGC1khQDCBioYj11ZCI4FvLdnrI210o
+          pAmgt8lm6Ss/bmSC67AT/1oROfcU47/OATrNY6sR5AGAOi++7UIUQJ1i/N+6Mauq
+          m/pKoymgm3UR/Ib0n9dBdkYG6a+dOgMTv9zc16J0JlPLAgMBAAE=
+          -----END PUBLIC KEY-----
+          PEM
+          python3 - <<'PY'
+          import datetime as d, json, os, urllib.request, urllib.error, subprocess, base64, zlib
+          token=os.environ.get("CLOUDFLARE_API_TOKEN","")
+          now=d.datetime.now(d.timezone.utc)
+          today=now.date()
+          account="b055478d1b312f96b178fb0d7b1c9fb6"
+          db="2f803839-6e9d-47ac-93a0-5d7412c0ec83"
+          report={"utc":now.isoformat()}
+          def fetch(label,selection):
+              if not token:
+                  report[label]={"error":"No deployment token available"};return
+              q='{viewer{accounts(filter:{accountTag:"'+account+'"}){'+selection+'}}}'
+              req=urllib.request.Request("https://api.cloudflare.com/client/v4/graphql",data=json.dumps({"query":q}).encode(),headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"})
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as resp:
+                      report[label]=json.load(resp)
+              except urllib.error.HTTPError as e:
+                  report[label]={"http":e.code}
+              except Exception as e:
+                  report[label]={"error":type(e).__name__}
+          dates='date_geq:"'+str(today-d.timedelta(days=2))+'",date_leq:"'+str(today)+'"'
+          fetch("D1_KZM",'d1AnalyticsAdaptiveGroups(limit:100,filter:{'+dates+',databaseId:"'+db+'"},orderBy:[date_ASC]){dimensions{date} sum{rowsRead rowsWritten readQueries writeQueries}}')
+          fetch("D1_ACCOUNT",'d1AnalyticsAdaptiveGroups(limit:100,filter:{'+dates+'},orderBy:[date_ASC]){dimensions{date} sum{rowsRead rowsWritten}}')
+          for day in [today-d.timedelta(days=1),today]:
+              start=d.datetime.combine(day,d.time.min,d.timezone.utc)
+              end=min(start+d.timedelta(days=1)-d.timedelta(seconds=1),now)
+              filt='datetime_geq:"'+start.isoformat().replace("+00:00","Z")+'",datetime_leq:"'+end.isoformat().replace("+00:00","Z")+'"'
+              fetch("WORKER_"+str(day),'workersInvocationsAdaptive(limit:1,filter:{'+filt+',scriptName:"kzm-novi-d9ad28"}){sum{requests errors subrequests}}')
+              fetch("WORKER_ACCOUNT_"+str(day),'workersInvocationsAdaptive(limit:1,filter:{'+filt+'}){sum{requests errors}}')
+          data=zlib.compress(json.dumps(report,separators=(",",":")).encode())
+          for offset in range(0,len(data),280):
+              chunk=data[offset:offset+280]
+              cipher=subprocess.check_output(["openssl","pkeyutl","-encrypt","-pubin","-inkey",os.environ["RUNNER_TEMP"]+"/usage-public.pem","-pkeyopt","rsa_padding_mode:oaep","-pkeyopt","rsa_oaep_md:sha256"],input=chunk)
+              print("ENCRYPTED_REPORT_"+str(offset//280)+" "+base64.b64encode(cipher).decode(),flush=True)
+          PY
