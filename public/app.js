@@ -519,18 +519,17 @@ async function animateRankingRows(){
    const dy=before.get(r)-r.offsetTop;
    if(!dy)continue;
    const primary=r===row;
-   const animation=r.animate?.([{transform:'translateY('+dy+'px)',opacity:primary?.78:1},{transform:'translateY(0)',opacity:1}],{duration:primary?1700:1100,easing:'cubic-bezier(.35,.05,.25,1)'});
+   const animation=r.animate?.([{transform:'translateY('+dy+'px)',opacity:primary?.78:1},{transform:'translateY(0)',opacity:1}],{duration:primary?1050:700,easing:'cubic-bezier(.35,.05,.25,1)'});
    if(animation)animations.push(animation.finished.catch(()=>{}));
   }
   await Promise.all(animations);
   if(!current())return;
-  await new Promise(resolve=>setTimeout(resolve,300));
+  await new Promise(resolve=>setTimeout(resolve,150));
  }
 }
 function renderResults(d,silent=false){
  rankingAnimationRun++;rankingAnimationBase=null;
  const cycleBlock=renderCycleWinner(d);
- const comparison=d.comparison?`Pomak u odnosu na poredak prije ${Number(d.comparison.round)}. kola. Tijekom utakmica ažurira se uživo.`:'Pomak će se prikazati nakon prvih obračunatih odabira.';
  const paymentHtml=r=>(state.scope==='all'?[1,2,3,4]:[Number(state.scope)]).map(c=>`<span class="ranking-payment ${r.payments[c]===true?'is-paid':r.payments[c]===false?'is-unpaid':'is-unknown'}" title="${state.scope==='all'?c+'. krug · ':''}${r.payments[c]===true?'Plaćeno':r.payments[c]===false?'Nije plaćeno':'Nije označeno'}">${state.scope==='all'?'<small>K'+c+'</small>':''}${r.payments[c]===true?'DA':r.payments[c]===false?'NE':'–'}</span>`).join('');
  const rows=d.rows.map(r=>{
   const mine=r.id===state.boot.user.id;
@@ -540,7 +539,7 @@ function renderResults(d,silent=false){
   <td class="ranking-col-player"><div class="ranking-player-line"><strong>${esc(r.name)}</strong></div>${r.active?'':'<span class="ranking-inactive">Neaktivan</span>'}<div class="ranking-mobile-details"><span class="ranking-mobile-double">${doubles}</span><span class="ranking-mobile-payments">${payment}</span></div><div class="ranking-form-mobile">${pickFormDots(r.form)}</div></td>
   <td class="ranking-col-form">${pickFormDots(r.form)}</td><td class="ranking-col-double">${doubles}</td><td class="ranking-col-payment"><div class="ranking-payments">${payment}</div></td><td class="ranking-col-points points right"><strong>${Number(r.points)}</strong><small class="ranking-points-unit">bod.</small></td></tr>`;
  }).join('');
- $('#main').innerHTML=hero('Tablica',state.scope==='all'?'Ukupni poredak cijele sezone':`Poredak ${state.scope}. kruga`)+scopeSelect()+cycleBlock+`<div class="card cycle-results-card"><div class="card-head"><h2>${state.scope==='all'?'Ukupna tablica':(d.cycleInfo?.finished?'Rezultat':'Trenutni poredak')+' '+state.scope+'. kruga'}</h2>${state.scope!=='all'?`<span class="pill ${d.cycleInfo?.finished?'green':''}">Kola ${d.cycleInfo?.from||''}–${d.cycleInfo?.to||''}</span>`:''}</div><div class="kzm-ranking-note"><p class="fine ranking-note">${esc(comparison)} Igrači s jednakim brojem bodova dijele mjesto.</p>${d.comparison?'<button type="button" class="secondary small-btn" data-action="replay-ranking">Ponovi animaciju</button>':''}</div><div class="table-wrap ranking-table-wrap"><table class="ranking-table"><thead><tr><th class="ranking-col-place">Mjesto</th><th class="ranking-col-player">Igrač</th><th class="ranking-col-form">Forma</th><th class="ranking-col-double">DOUBLE (kolo)</th><th class="ranking-col-payment">Uplata${state.scope==='all'?' K1 / K2 / K3 / K4':''}</th><th class="ranking-col-points right">Bodovi</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+ $('#main').innerHTML=hero('Tablica',state.scope==='all'?'Ukupni poredak cijele sezone':`Poredak ${state.scope}. kruga`)+scopeSelect()+cycleBlock+`<div class="card cycle-results-card"><div class="card-head"><h2>${state.scope==='all'?'Ukupna tablica':(d.cycleInfo?.finished?'Rezultat '+state.scope+'. kruga':state.scope+'. krug')}</h2>${state.scope!=='all'?`<span class="pill ${d.cycleInfo?.finished?'green':''}">Kola ${d.cycleInfo?.from||''}–${d.cycleInfo?.to||''}</span>`:''}</div><div class="table-wrap ranking-table-wrap"><table class="ranking-table"><thead><tr><th class="ranking-col-place">Mjesto</th><th class="ranking-col-player">Igrač</th><th class="ranking-col-form">Forma</th><th class="ranking-col-double">DOUBLE (kolo)</th><th class="ranking-col-payment">Uplata${state.scope==='all'?' K1 / K2 / K3 / K4':''}</th><th class="ranking-col-points right">Bodovi</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
  if(d.comparison&&!silent)requestAnimationFrame(animateRankingRows);
  if(d.cycleInfo?.finished)setTimeout(()=>showCycleWinnerPopup(d),80);
 }
@@ -779,7 +778,6 @@ document.addEventListener('click',async e=>{
  if(a==='team-picker'){if(!b.disabled&&!state.busy){$('#pick-confirm')?.classList.remove('open');$('#team-picker-menu')?.classList.add('open');}return;}
  if(a==='close-picker'){if(state.busy)return;$('#team-picker-menu')?.classList.remove('open');$('#pick-confirm')?.classList.remove('open');state.editingPick=null;renderRound(state.roundData);return;}
  if(a==='back-to-picker'){if(!state.busy){$('#pick-confirm')?.classList.remove('open');$('#team-picker-menu')?.classList.add('open');}return;}
- if(a==='replay-ranking'){animateRankingRows();return;}
  if(a==='change-pick'){state.editingPick=state.round;renderRound(state.roundData);$('#team-picker-menu')?.classList.add('open');return;}
  if(a==='cancel-pick-edit'){state.editingPick=null;renderRound(state.roundData);return;}
  if(a==='logout'){pushLogout();b.disabled=true;try{await api('/logout',{});setMenu(false);showLogin();}catch(e){toast('Odjava nije uspjela: '+e.message);}finally{b.disabled=false;}return;}
