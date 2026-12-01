@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-explicit-theme2'));
+ assert(html.includes('/app.js?v=20261201-manual-theme3'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-explicit-theme2'));
+ assert(html.includes('app.js?v=20261201-manual-theme3'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -810,13 +810,17 @@ check('Home round follows ongoing football rather than the next pick deadline',a
  }finally{x.env.DB.close();}
 });
 
-check('Explicit light theme overrides dark device preference without changing system or dark settings',()=>{
+check('Only a manual selection can activate dark theme',()=>{
  const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const start=app.indexOf('const themePreference='),end=app.indexOf('applyTheme(themePreference());',start);
  const el={dataset:{},style:{}},picker={};
  let reads=0,stored=null,legacy=null;const media={matches:true};
  const {applyTheme:apply,themePreference}=vm.runInNewContext(app.slice(start,end)+';({applyTheme,themePreference})',{document:{documentElement:el},localStorage:{getItem:key=>key==='kzm_theme_explicit_v2'?stored:legacy},window:{matchMedia:()=>{reads++;return media;}},$:()=>picker});
- legacy='system';assert.equal(themePreference(),'light');apply(themePreference());assert.equal(reads,0);assert.equal(el.dataset.theme,'light');stored='dark';apply(themePreference());assert.equal(el.dataset.theme,'dark');assert.equal(reads,0);stored='system';assert.equal(themePreference(),'system');stored=null;
+ legacy='system';assert.equal(themePreference(),'light');apply(themePreference());assert.equal(reads,0);assert.equal(el.dataset.theme,'light');stored='dark';apply(themePreference());assert.equal(el.dataset.theme,'dark');assert.equal(reads,0);stored='system';assert.equal(themePreference(),'light');stored=null;
  apply('light');assert.equal(el.dataset.theme,'light');assert.equal(el.style.colorScheme,'only light');assert.equal(picker.value,'light');
- apply('system');assert.equal(el.dataset.theme,'dark');apply('dark');assert.equal(el.dataset.theme,'dark');
+ apply('system');assert.equal(el.dataset.theme,'light');assert.equal(picker.value,'light');apply('dark');assert.equal(el.dataset.theme,'dark');assert.equal(reads,0);
+ const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ assert(!html.includes('value="system"'));assert(!html.includes('prefers-color-scheme'));assert(!app.includes('prefers-color-scheme'));
+ const early=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)][0][1];
+ stored='system';legacy='dark';vm.runInNewContext(early,{document:{documentElement:el},localStorage:{getItem:key=>key==='kzm_theme_explicit_v2'?stored:legacy},window:{matchMedia:()=>{reads++;return media;}}});assert.equal(el.dataset.theme,'light');assert.equal(reads,0);
 });

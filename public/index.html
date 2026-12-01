@@ -16,8 +16,8 @@
   <script>
     (function(){
       var choice='light';
-      try { var saved=localStorage.getItem('kzm_theme_explicit_v2'); if(saved===null){var legacy=localStorage.getItem('kzm_theme');if(legacy==='dark'||legacy==='light')saved=legacy;}if(['light','dark','system'].includes(saved))choice=saved; }catch(e){}
-      var dark=choice==='dark'||(choice==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);
+      try { var saved=localStorage.getItem('kzm_theme_explicit_v2'); if(saved===null){var legacy=localStorage.getItem('kzm_theme');if(legacy==='dark'||legacy==='light')saved=legacy;}if(['light','dark'].includes(saved))choice=saved; }catch(e){}
+      var dark=choice==='dark';
       document.documentElement.dataset.theme=dark?'dark':'light';
       document.documentElement.style.colorScheme=dark?'dark':'only light';
     })();
@@ -53,10 +53,10 @@
       window.addEventListener('focus',checkPublishedVersion);
     })();
   </script>
-  <link rel="stylesheet" href="/style.css?v=20261201-explicit-theme2">
+  <link rel="stylesheet" href="/style.css?v=20261201-manual-theme3">
   <link rel="manifest" href="/manifest.webmanifest">
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-  <script type="module" src="/app.js?v=20261201-explicit-theme2"></script>
+  <script type="module" src="/app.js?v=20261201-manual-theme3"></script>
 </head>
 <body>
   <div id="loading" class="loading-screen">
@@ -145,7 +145,7 @@
         <label for="theme-select" class="drawer-field-label">Tema</label>
         <select id="theme-select" aria-label="Tema aplikacije">
           <option value="light">Svijetla</option>
-          <option value="system">Prema uređaju</option>
+
           <option value="dark">Tamna</option>
         </select>
       </div>
