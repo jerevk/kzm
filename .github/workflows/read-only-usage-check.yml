@@ -17,15 +17,15 @@ jobs:
           set -euo pipefail
           cat > "$RUNNER_TEMP/usage-public.pem" <<'PEM'
           -----BEGIN PUBLIC KEY-----
-          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAxV9eOHTHy92JkcQIwVIh
-          cZk37xFb/7s3fLJsOdAFRaPjyQ+t+Ry26YglI9aKcqHhb0TFVSxuo4gtjeSMc8v1
-          WfntPKgkE+Zbthezc8s2GtiP4booLzUNftp0+IbofOUe+oSSFL4u0v2sEa0rZQmC
-          orJ9ougQIQ29pQvpxdWxrMxesfiRtUVNu+XEnpUk3AJOdQ5BDNb0er3hwGU6GDT3
-          KXRVTKW0X725a0Xq3RxoQVyvIziZ9VuEvlZiTjUFe8Gl6P0h5kb+SH9xvC5AL+F1
-          aFTceTvbcrl832ZIp9Ts3bHN4ESq2CQUR+jnGdyDEoFHc4LojC3u1X7osqmEnmiV
-          9DNUwAyUi5paQr8SqSY3FE4GpiiyeHPGah9TLwwISWXm4v0eng23EiBGoJypsl9W
-          Kx3EkLUurmdJq2SEcZaRUenyNSc7iTfQjvs3VJXL6VVY3ju/fp0nFHQCGuNYS78E
-          NutuyzKA7ubyjJjh7HheNVm4HtDiKJ4oRjICdzGrQiq3AgMBAAE=
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEArLbsu18aF12+isimFjtX
+          REcc9H7p8zokPJfm3q+A71lgQaCVVvslYhKtGwDuOLLDPeJKauD7PNqu3uLzth4M
+          IcyBPEaG2hTYmXFXVsFuUMyLMYa9CjcrFlfB615y5MglIUyeObVXYQdEVBwIdU0+
+          avP03JSbUQ0pICcPswzntHMujVIhZ2aVoVT6gAVko0qlRvZUf6cV2vdnRmAezhQw
+          nOms3r83dJOeEk0Q/SuSCHT0SzdgIvuS2Sk2vSJ6yorcTO5kvV3aO4PsBTGMxP3L
+          cN5sg3hzNECphBs4tEBn6XsxumNa3IsauKVjc+I97celEXxGA0ocEp+Nk741BFMp
+          sFuJsNRyZ1p5LHbkd4unDGe1VNhN4i4d+goPWQFP8zvXNzRnBMshsiQJJKBKtygD
+          AuCDto0i4HHSMPZastM365YZkvzAwJ1wZFRJE2fjLw+cegc+m9zQdteRMW0uCWpI
+          eeSp8A0tQidQWSTNkGOGt6aXko07A/gBeyx2XxgYd/4HAgMBAAE=
           -----END PUBLIC KEY-----
           PEM
           python3 - <<'PY'
