@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-active-round1'));
+ assert(html.includes('/app.js?v=20261201-light-theme1'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-active-round1'));
+ assert(html.includes('app.js?v=20261201-light-theme1'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -808,4 +808,13 @@ check('Home round follows ongoing football rather than the next pick deadline',a
   db.exec("UPDATE fixtures SET status='FINISHED',home_score=1,away_score=0 WHERE round_no=1");
   b=(await x.call('/bootstrap',{cookie:x.userCookie})).data;assert.equal(b.activeRound,2);assert.equal(b.rounds[0].finished,true);
  }finally{x.env.DB.close();}
+});
+
+check('Explicit light theme overrides dark device preference without changing system or dark settings',()=>{
+ const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=app.indexOf('function applyTheme(choice)'),end=app.indexOf('applyTheme(themePreference());',start);
+ const el={dataset:{},style:{}},picker={};
+ const apply=vm.runInNewContext(app.slice(start,end)+';applyTheme',{document:{documentElement:el},window:{matchMedia:()=>({matches:true})},$:()=>picker});
+ apply('light');assert.equal(el.dataset.theme,'light');assert.equal(el.style.colorScheme,'only light');assert.equal(picker.value,'light');
+ apply('system');assert.equal(el.dataset.theme,'dark');apply('dark');assert.equal(el.dataset.theme,'dark');
 });

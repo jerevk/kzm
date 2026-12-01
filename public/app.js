@@ -744,7 +744,7 @@ const themePreference=()=>{
 function applyTheme(choice){
  const dark=choice==='dark'||(choice==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);
  document.documentElement.dataset.theme=dark?'dark':'light';
- document.documentElement.style.colorScheme=dark?'dark':'light';
+ document.documentElement.style.colorScheme=dark?'dark':'only light';
  const picker=$('#theme-select');if(picker)picker.value=choice;
 }
 applyTheme(themePreference());

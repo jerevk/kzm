@@ -656,3 +656,34 @@ body:has(.kzm-team-sheet.open,.kzm-pick-confirm.open){overflow:hidden}
 
 /* Football round status dots. */
 .kzm-round-chips i.closed{background:#ff334f}.kzm-round-chips i.current{background:#ffd43b;box-shadow:0 0 6px #ffd43b80}.kzm-round-chips i.open{background:#00bb6b}.kzm-round-chips i{width:8px;height:8px}
+
+/* Explicit light palette, including standalone/mobile browser controls. */
+:root[data-theme="light"]{color-scheme:only light;--paper:#f7f8fa;--white:#fff;--ink:#221b26;--text:#221b26;--muted:#625b69;--line:#e4e0e8;--shadow:0 2px 8px rgba(55,0,60,.045)}
+:root[data-theme="light"] body,:root[data-theme="light"] #app{background:var(--paper);color:var(--ink)}
+:root[data-theme="light"] #app :is(.card,.dashboard-tile,.pick-match-visual,.kzm-sheet-inner,.kzm-confirm-inner,dialog){background:#fff;color:var(--ink);border-color:var(--line)}
+:root[data-theme="light"] #app :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea){color-scheme:only light;background:#fff;color:var(--ink);border-color:#d6d0dc}
+:root[data-theme="light"] #app :is(.personal-stat,.kzm-team-choice,.kzm-confirm-points,.fixture .score){background:#f7f8fa!important;color:var(--ink)!important;border-color:var(--line)!important}
+:root[data-theme="light"] #app .ranking-table thead th{background:#f4f2f6;color:#51465a}
+:root[data-theme="light"] #app .ranking-table tbody tr:not(.me):not(.opposing-pick) td{background:#fff;color:var(--ink)}
+:root[data-theme="light"] #app .ranking-table tbody tr.me td{background:#e5f8ee;color:#173c2c}
+:root[data-theme="light"] #app .ranking-table .pos{background:#f3eef6;color:#37003c}
+:root[data-theme="light"] #app .ranking-table .pos.champ{background:#fff4d2;color:#805c00}
+:root[data-theme="light"] #nav.more-page :is(.nav-label,.nav-footer,label,.drawer-head span){color:var(--muted);opacity:1}
+:root[data-theme="light"] #nav.more-page .nav-item{background:#fff;border-color:var(--line);color:var(--ink)}
+:root[data-theme="light"] #app .kzm-round-chips button:not(.active){background:#fff;color:var(--ink);border-color:var(--line)}
+:root[data-theme="light"] #app .hero{background:#fff;color:var(--ink);border:1px solid var(--line);box-shadow:none}
+:root[data-theme="light"] #app .hero p{color:var(--muted)}
+:root[data-theme="light"] #app .hero .eyebrow{color:#006b3c}
+:root[data-theme="light"] #app .round-countdown.kzm-round-hero{background:#fff!important;color:var(--ink)!important;border:1px solid var(--line)!important}
+:root[data-theme="light"] #app .kzm-round-hero :is(.kzm-round-head,.countdown-title,.countdown-value,.kzm-deadline,#round-countdown-note,.kzm-live-status){color:var(--ink)}
+:root[data-theme="light"] #app .kzm-round-hero .kzm-clock>div{background:#f2eff6}
+:root[data-theme="light"] #app .kzm-round-hero .kzm-clock strong{color:#37003c}
+:root[data-theme="light"] #app .kzm-round-hero .kzm-clock small{color:var(--muted)}
+:root[data-theme="light"] #app .kzm-round-hero .kzm-clock>div:last-child strong{color:#087b48}
+:root[data-theme="light"] #app .kzm-live-status i{background:#00bb6b}
+:root[data-theme="light"] #app .kzm-round-hero[data-status="locked"] .kzm-live-status i,:root[data-theme="light"] #app .kzm-round-hero[data-status="unset"] .kzm-live-status i{background:#e90052}
+:root[data-theme="light"] #app .kzm-confirm-head{background:#f5f1f7;color:var(--ink)}
+:root[data-theme="light"] #app .kzm-confirm-head h2{color:#37003c!important}
+:root[data-theme="light"] #app .kzm-confirm-head p{color:var(--muted)}
+:root[data-theme="light"] #app .kzm-confirm-head>span{color:#006b3c}
+@media(max-width:720px){:root[data-theme="light"] #app .mobile-bottom-nav{background:#fff!important;border-top:1px solid var(--line)!important;box-shadow:0 -2px 12px #37003c0d!important}:root[data-theme="light"] #app .mobile-bottom-nav button{color:#62566a!important}:root[data-theme="light"] #app .mobile-bottom-nav button.active{color:#37003c!important}:root[data-theme="light"] #app .mobile-bottom-nav button.active svg{stroke:#37003c!important;background:#00ff85}}
