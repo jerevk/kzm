@@ -767,3 +767,103 @@ body:has(.kzm-team-sheet.open,.kzm-pick-confirm.open){overflow:hidden}
  html,body,body *{touch-action:pan-x pan-y}
  input:not([type="checkbox"]):not([type="radio"]),select,textarea{font-size:16px}
 }
+
+
+/* APK-only visual layer. Browsers and installed PWAs retain the original style. */
+:root[data-platform="android"]{
+ --apk-gutter:clamp(10px,3.8vw,20px);--apk-nav-height:65px;
+ --apk-nav-surface:#fff;--apk-nav-ink:#625368;--apk-nav-active:#37003c;--apk-nav-pill:#dff8ec;
+ --shadow:0 1px 5px #37003c0b;--radius:17px;
+ scrollbar-gutter:auto;
+}
+:root[data-platform="android"][data-theme="light"]{
+ --paper:#f5f4f7;--white:#fff;--ink:#28152e;--text:#28152e;--muted:#6c6171;--line:#e6e1ea;
+ --apk-nav-surface:#f5f4f7;
+ background:var(--paper)!important;
+}
+:root[data-platform="android"][data-theme="dark"]{
+ --paper:#15101b;--white:#241d2c;--line:#403348;--ink:#f7f1f8;--text:#f7f1f8;--muted:#c0b4c8;
+ --apk-nav-surface:#15101b;--apk-nav-ink:#b6a9bf;--apk-nav-active:#d6ffea;--apk-nav-pill:#244737;
+ --shadow:none;background:var(--paper)!important;
+}
+:root[data-platform="android"] body,:root[data-platform="android"] #app{
+ width:100%;min-width:0;max-width:100%;background:var(--paper);overflow-x:clip;
+}
+:root[data-platform="android"] #app .content,
+:root[data-platform="android"] #nav.more-page{
+ padding:12px var(--apk-gutter) calc(var(--apk-nav-height) + 22px);
+ min-width:0;max-width:980px;margin-inline:auto;
+}
+:root[data-platform="android"] #nav.more-page{min-height:100dvh}
+:root[data-platform="android"] .kzm-home-brand{gap:9px;font-size:clamp(19px,5.5vw,25px);letter-spacing:-.7px;margin:0 0 4px;line-height:1.15}
+:root[data-platform="android"] .kzm-home-brand img{width:37px;height:37px}
+:root[data-platform="android"] .kzm-round-navigation{gap:8px;margin-bottom:10px}
+:root[data-platform="android"] .kzm-cycle-tabs{padding:4px;border-radius:12px;background:var(--white)}
+:root[data-platform="android"] .kzm-cycle-tabs button{min-height:40px;font-size:12px}
+:root[data-platform="android"] .kzm-round-chips{--round-gap:6px;scrollbar-width:none;padding-bottom:5px}
+:root[data-platform="android"] .kzm-round-chips::-webkit-scrollbar{display:none}
+:root[data-platform="android"] .kzm-round-chips button{border-radius:11px;min-height:59px;padding:7px 2px}
+:root[data-platform="android"] #app .card{padding:13px;border-radius:17px;margin-bottom:10px;background:var(--white);border-color:var(--line);box-shadow:var(--shadow)}
+:root[data-platform="android"] #app .card h2{color:var(--ink);font-size:15px;letter-spacing:-.2px}
+:root[data-platform="android"] .round-countdown.kzm-round-hero{padding:14px;border-radius:17px;margin-bottom:10px!important}
+:root[data-platform="android"] .kzm-round-head{margin-bottom:9px}
+:root[data-platform="android"] .kzm-round-hero:after{display:none}
+:root[data-platform="android"] .kzm-clock{gap:6px}
+:root[data-platform="android"] .kzm-clock strong{font-size:clamp(23px,6.6vw,32px)}
+:root[data-platform="android"] .kzm-clock>div{padding:8px 2px}
+:root[data-platform="android"] .kzm-round-hero .kzm-deadline{margin-top:8px}
+:root[data-platform="android"] .kzm-round-hero #round-countdown-note{margin-top:4px}
+:root[data-platform="android"] #app .mobile-bottom-nav{
+ position:fixed;inset:auto 0 0;z-index:70;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+ min-height:var(--apk-nav-height);padding:4px max(5px,calc((100vw - 600px)/2)) 3px;
+ background:var(--apk-nav-surface)!important;border:0!important;border-top:1px solid var(--line)!important;
+ box-shadow:none!important;backdrop-filter:none!important;
+}
+:root[data-platform="android"] #app .mobile-bottom-nav button{
+ min-height:54px;padding:4px 1px;gap:3px;border:0;background:transparent!important;
+ color:var(--apk-nav-ink)!important;font-size:11px;line-height:1.1;font-weight:650;letter-spacing:0;
+}
+:root[data-platform="android"] #app .mobile-bottom-nav button svg{
+ width:48px;height:29px;padding:3px 13px;border-radius:15px;stroke:currentColor!important;background:transparent;stroke-width:1.9;
+}
+:root[data-platform="android"] #app .mobile-bottom-nav button.active{color:var(--apk-nav-active)!important;font-weight:850}
+:root[data-platform="android"] #app .mobile-bottom-nav button.active svg{background:var(--apk-nav-pill)!important;stroke:currentColor!important}
+:root[data-platform="android"] .toast{bottom:calc(var(--apk-nav-height) + 10px)}
+:root[data-platform="android"] #nav.more-page .nav-section{border-radius:17px;padding:12px;margin-bottom:10px}
+:root[data-platform="android"] #nav.more-page .nav-item{
+ display:flex;align-items:center;min-height:48px;margin:0;padding:10px 4px;
+ background:transparent!important;border:0;border-bottom:1px solid var(--line);border-radius:0;font-size:14px;
+}
+:root[data-platform="android"] #nav.more-page .nav-item:last-child{border-bottom:0}
+:root[data-platform="android"] #nav.more-page .nav-icon{width:28px;flex-shrink:0}
+:root[data-platform="android"] #nav.more-page .nav-item:after{font-size:18px}
+:root[data-platform="android"] #nav.more-page .more-page-title{font-size:24px;margin-bottom:10px}
+:root[data-platform="android"] #nav.more-page .drawer-head{border-radius:16px;min-height:58px}
+:root[data-platform="android"] #nav.more-page .nav-footer{font-size:10px;opacity:.85}
+:root[data-platform="android"] #app :is(input:not([type="checkbox"]):not([type="radio"]),select,textarea){font-size:16px;min-height:46px}
+:root[data-platform="android"] .kzm-sheet-inner{height:min(91dvh,780px);border-radius:22px 22px 0 0}
+:root[data-platform="android"] .kzm-match-options{padding-bottom:18px;overscroll-behavior:contain}
+:root[data-platform="android"] .kzm-match-option{border-radius:13px}
+:root[data-platform="android"] .kzm-team-choice{border-radius:12px}
+:root[data-platform="android"] .kzm-confirm-inner{max-height:94dvh;overflow-y:auto}
+:root[data-platform="android"] .loading-screen{min-height:100dvh}
+:root[data-platform="android"] #login{padding:12px 16px}
+:root[data-platform="android"] .login-shell{min-height:calc(100dvh - 24px)}
+:root[data-platform="android"] .login-card{padding:18px 8px;max-width:380px}
+:root[data-platform="android"] .login-card .brand-mark{width:66px;height:66px;border-radius:19px;margin-bottom:14px}
+:root[data-platform="android"] .login-card h1{font-size:32px}
+:root[data-platform="android"] .login-card .subtitle{font-size:14px;line-height:1.5;margin-bottom:18px}
+:root[data-platform="android"] .pin-keypad{gap:6px}
+:root[data-platform="android"] .pin-keypad button{min-height:47px;font-size:19px}
+@media(max-width:720px){
+ :root[data-platform="android"] .grid{grid-template-columns:minmax(0,1fr);gap:0}
+ :root[data-platform="android"] .ranking-table-wrap{max-width:100%;overflow-x:auto!important}
+ :root[data-platform="android"] .fixture{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:4px}
+ :root[data-platform="android"] .fixture :is(.home,.away){min-width:0;overflow-wrap:anywhere}
+}
+@media(max-height:650px){
+ :root[data-platform="android"] .login-shell{align-items:flex-start}
+ :root[data-platform="android"] .login-card h1{font-size:27px}
+ :root[data-platform="android"] .login-card .brand-mark{width:48px;height:48px;margin-bottom:9px}
+ :root[data-platform="android"] .pin-keypad button{min-height:42px}
+}

@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-bio1'));
+ assert(html.includes('/app.js?v=20261201-native-ui1'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-bio1'));
+ assert(html.includes('app.js?v=20261201-native-ui1'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -945,4 +945,19 @@ check('Home stays on the locked football round before kickoff although the next 
   b=(await x.call('/bootstrap',{cookie:x.userCookie})).data;
   assert.equal(b.activeRound,2);assert.equal(b.rounds[0].finished,true);
  }finally{x.env.DB.close();}
+});
+
+check('Android has a dedicated visual layer while the web keeps the original layout',()=>{
+ const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const css=fs.readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
+ const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert(html.includes("document.documentElement.dataset.platform='android'"));
+ assert(html.includes("window.KzmChrome.postMessage(dark?'dark':'light')"));
+ assert(app.includes("window.KzmChrome.postMessage(choice)"));
+ const layer=css.slice(css.indexOf('/* APK-only visual layer.'));
+ assert(layer.includes(':root[data-platform="android"][data-theme="light"]'));
+ assert(layer.includes(':root[data-platform="android"][data-theme="dark"]'));
+ assert(layer.includes('--apk-nav-height:65px'));
+ assert(layer.includes('grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)'));
+ assert(layer.split('\n').filter(l=>l.trim().startsWith(':root')).every(l=>l.includes('[data-platform="android"]')));
 });

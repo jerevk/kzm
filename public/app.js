@@ -792,6 +792,7 @@ function applyTheme(choice){
  choice=dark?'dark':'light';
  document.documentElement.dataset.theme=dark?'dark':'light';
  document.documentElement.style.colorScheme=dark?'dark':'only light';
+ if(typeof window!=='undefined'&&window.KzmChrome)try{window.KzmChrome.postMessage(choice);}catch{}
  const picker=$('#theme-select');if(picker)picker.value=choice;
 }
 applyTheme(themePreference());
