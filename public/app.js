@@ -556,11 +556,11 @@ function renderPersonalStats(rows){
  const bestClubCard='<article class="personal-stat"><h3>'+(stats.bestClubs.length>1?'Klubovi s najviše bodova':'Klub s najviše bodova')+'</h3><div class="personal-stat-value personal-best-clubs">'+(stats.bestClubs.length?stats.bestClubs.map(c=>'<div class="personal-best-club" title="'+attr(c.name)+'" aria-label="'+attr(c.name+': '+c.points+' bodova')+'">'+(clubBadge(c.name,'personal-club-crest')||'<span class="personal-club-fallback">'+esc(c.name)+'</span>')+'<strong>'+Number(c.points)+' <small>bod.</small></strong></div>').join(''):'–')+'</div></article>';
  const statCard=(label,value,detail)=>`<article class="personal-stat"><h3>${esc(label)}</h3><div class="personal-stat-value">${esc(value)}</div><p>${esc(detail)}</p></article>`;
  return `<section class="card personal-stats-card"><div class="card-head"><h2>Moja statistika</h2><span class="pill">${state.scope==='all'?'Cijela sezona':Number(state.scope)+'. krug'}</span></div><p class="fine">${stats.settledPicks} završenih odabira · ${stats.pendingPicks} čeka ishod · ${stats.confirmedPoints} potvrđenih bodova</p><div class="personal-stat-grid">`+
-  statCard('Pogođeni odabiri',stats.settledPicks?stats.hits+' / '+stats.settledPicks:'–',stats.settledPicks?percent(stats.hitRate)+' uspješnosti · '+stats.draws+' remi · '+stats.misses+' bez bodova':'Još nema završenih odabira.')+
-  statCard('Pogođeni DOUBLE',stats.doubleSettled?stats.doubleHits+' / '+stats.doubleSettled:'–',(stats.doubleSettled?percent(stats.doubleHitRate)+' uspješnosti · '+stats.doubleDraws+' remi · ':'')+stats.doubleUsed+' iskorišteno · '+stats.doublePending+' čeka ishod')+
+  statCard('Pobjede / Remi / Bez bodova',stats.settledPicks?stats.hits+' / '+stats.draws+' / '+stats.misses:'–',stats.settledPicks?percent(stats.hitRate)+' pobjeda':'Još nema završenih odabira.')+
+  statCard('DOUBLE · P / R / B',stats.doubleSettled?stats.doubleHits+' / '+stats.doubleDraws+' / '+stats.doubleMisses:'–',(stats.doubleSettled?percent(stats.doubleHitRate)+' pobjeda · ':'')+stats.doubleUsed+' iskorišteno · '+stats.doublePending+' čeka ishod')+
   statCard(stats.bestRounds.length>1?'Najbolja kola':'Najbolje kolo',bestRounds?(stats.bestRounds.length>1?'Kola ':'Kolo ')+bestRounds:'–',stats.bestRounds.length?stats.bestRounds[0].points+' bodova po kolu':'Još nema potvrđenih bodova.')+
   bestClubCard+
-  '</div><p class="fine personal-stats-note">Pogođen je pobjednički odabir. Gostujući remi prikazuje se zasebno, a osvojeni bodovi ostaju u zbroju. Uspješnost i najbolji rezultati računaju se iz završenih odabira; oni koji čekaju ishod vode se zasebno.</p></section>';
+  '</div><p class="fine personal-stats-note">P / R / B = pobjede / gostujući remiji / bez bodova. Odabiri koji čekaju ishod nisu uključeni.</p></section>';
 }
 function renderMine(d){
  const rows=d.rows.filter(r=>state.scope==='all'||r.cycle===Number(state.scope));
