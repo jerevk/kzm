@@ -1,4 +1,4 @@
-import {CYCLES,cycleFor,normalize,rank,AppError,assert,integer,cleanName,passwordValid,pinValid,scopeRange} from './rules.js';
+import {CYCLES,cycleFor,normalize,rank,scorePick,AppError,assert,integer,cleanName,passwordValid,pinValid,scopeRange} from './rules.js';
 import {authenticate,requireAdmin,login,passwordHash,randomHex,sha256,equal,rateLimit,sessionCookie,tokenFrom} from './auth.js';
 import {importDataset} from './import-data.js';
 import {syncFootball,sourceRaceData,testEspnSource} from './football.js';
@@ -23,8 +23,28 @@ async function pushDone(env,key,value='sent'){await stmt(env,'UPDATE meta SET va
 async function pushRelease(env,key){await stmt(env,"DELETE FROM meta WHERE key=? AND value='sending'",key).run();}
 async function allActivePlayerIds(env){return (await all(env,'SELECT id FROM players WHERE active=1')).map(x=>x.id);}
 async function roundFinished(env,n){const x=await first(env,"SELECT COUNT(*) AS total,SUM(CASE WHEN status IN('FINISHED','AWARDED') AND home_score IS NOT NULL AND away_score IS NOT NULL THEN 1 ELSE 0 END) AS done FROM fixtures WHERE round_no=?",n);return Number(x?.total||0)>=10&&Number(x?.done||0)===Number(x?.total||0);}
+// Compute a cycle in one consistent D1 batch, without re-reading the fixture joins for every pick.
+export async function cycleTotals(env,scope){
+ const c=scopeRange(scope),data=await env.DB.batch([
+  stmt(env,'SELECT id,name,active FROM players'),
+  stmt(env,'SELECT number,deadline IS NOT NULL AND deadline<=unixepoch() AS revealed FROM rounds WHERE number BETWEEN ? AND ?',c.from,c.to),
+  stmt(env,'SELECT round_no,home_id,away_id,home_score,away_score,status FROM fixtures WHERE round_no BETWEEN ? AND ? ORDER BY kickoff,id',c.from,c.to),
+  stmt(env,'SELECT player_id,round_no,team_id,base,is_double,imported_points FROM picks WHERE round_no BETWEEN ? AND ?',c.from,c.to)
+ ]);
+ const revealed=new Set(data[1].results.filter(r=>r.revealed).map(r=>r.number)),matches=new Map(),totals=new Map();
+ for(const f of data[2].results)for(const team of [f.home_id,f.away_id]){const k=f.round_no+'|'+team;if(!matches.has(k))matches.set(k,f);}
+ let scored=0;
+ for(const p of data[3].results){
+  if(!revealed.has(p.round_no))continue;
+  const f=matches.get(p.round_no+'|'+p.team_id);
+  const points=p.imported_points??(f&&['FINISHED','IN_PLAY','PAUSED','AWARDED'].includes(f.status)?scorePick(p.base,p.team_id===f.home_id,f.home_score,f.away_score,p.is_double===1):null);
+  if(points===null||points===undefined)continue;
+  scored++;totals.set(p.player_id,(totals.get(p.player_id)||0)+Number(points));
+ }
+ return {rows:data[0].results.filter(p=>p.active===1).map(p=>({id:p.id,name:p.name,active:p.active,points:totals.get(p.id)||0})),scored};
+}
 async function roundWinners(env,n){const rows=await all(env,'SELECT player_id,player_name,points FROM pick_scores WHERE round_no=? AND points IS NOT NULL',n);if(!rows.length)return null;const max=Math.max(...rows.map(x=>Number(x.points)));return {points:max,rows:rows.filter(x=>Number(x.points)===max)};}
-async function cycleWinners(env,cycle){const c=scopeRange(String(cycle));const rows=rank(await all(env,`SELECT u.id,u.name,u.active,COALESCE(SUM(s.points),0) AS points FROM players u LEFT JOIN pick_scores s ON s.player_id=u.id AND s.round_no BETWEEN ? AND ? WHERE u.active=1 GROUP BY u.id,u.name,u.active`,c.from,c.to));const win=rows.filter(x=>x.place===1);return win.length?{points:Number(win[0].points),rows:win}:null;}
+async function cycleWinners(env,cycle){const rows=rank((await cycleTotals(env,String(cycle))).rows);const win=rows.filter(x=>x.place===1);return win.length?{points:Number(win[0].points),rows:win}:null;}
 async function pushEvent(env,key,ids,title,message){if(!ids.length){await stmt(env,"INSERT OR IGNORE INTO meta(key,value) VALUES(?,'none')",key).run();return;}if(!await pushClaim(env,key))return;try{await pushSend(env,ids,title,message,key);await pushDone(env,key);}catch(e){await pushRelease(env,key);throw e;}}
 const matchStateKey=id=>'push:matchstate:'+String(id);
 const scoreNo=v=>v===null||v===undefined||v===''?0:Number(v);
@@ -67,14 +87,18 @@ export async function processPush(env){
  const allIds=await allActivePlayerIds(env),ts=now();
  await processMatchPush(env);
  const reminderRounds=await all(env,'SELECT number,deadline FROM rounds WHERE deadline>? AND deadline<=? ORDER BY deadline,number LIMIT 1',ts,ts+3*3600);
- for(const r of reminderRounds){const missing=(await all(env,'SELECT id FROM players WHERE active=1 AND id NOT IN(SELECT player_id FROM picks WHERE round_no=?)',r.number)).map(x=>x.id);await pushEvent(env,'push:reminder:'+r.number,missing,'⏰ Kolo '+r.number+' – odaberi pick','Još nisi spremio pick za '+r.number+'. kolo. Rok za odabir uskoro istječe.');}
+ for(const r of reminderRounds){if(await first(env,'SELECT value FROM meta WHERE key=?','push:reminder:'+r.number))continue;const missing=(await all(env,'SELECT id FROM players WHERE active=1 AND id NOT IN(SELECT player_id FROM picks WHERE round_no=?)',r.number)).map(x=>x.id);await pushEvent(env,'push:reminder:'+r.number,missing,'⏰ Kolo '+r.number+' – odaberi pick','Još nisi spremio pick za '+r.number+'. kolo. Rok za odabir uskoro istječe.');}
  const locked=await all(env,"SELECT number FROM rounds WHERE deadline IS NOT NULL AND deadline<=unixepoch() AND NOT EXISTS(SELECT 1 FROM meta WHERE key='push:lock:'||rounds.number) ORDER BY number");
  for(const r of locked)await pushEvent(env,'push:lock:'+r.number,allIds,'🔒 '+r.number+'. kolo je zaključano','Odabiri su zaključani. Sada možeš vidjeti pickove ostalih igrača.');
- for(let n=1;n<=38;n++){
-  if(!await roundFinished(env,n))continue;const key='push:winner:'+n;if(await first(env,'SELECT value FROM meta WHERE key=?',key))continue;const w=await roundWinners(env,n);if(!w)continue;const names=w.rows.map(x=>x.player_name),plural=names.length>1;await pushEvent(env,key,allIds,plural?'🏆 Pobjednici '+n+'. kola':'🏆 Pobjednik '+n+'. kola',(plural?names.join(', ')+' su pobjednici':names[0]+' je pobjednik')+' kola s '+w.points+' bodova.');
+ const completed=await all(env,`SELECT r.number FROM rounds r
+ WHERE NOT EXISTS(SELECT 1 FROM meta m WHERE m.key='push:winner:'||r.number)
+ AND NOT EXISTS(SELECT 1 FROM fixtures f WHERE f.round_no=r.number AND (f.status NOT IN('FINISHED','AWARDED') OR f.home_score IS NULL OR f.away_score IS NULL))
+ AND (SELECT COUNT(*) FROM fixtures f WHERE f.round_no=r.number)>=10 ORDER BY r.number`);
+ for(const {number:n} of completed){
+  const key='push:winner:'+n;const w=await roundWinners(env,n);if(!w)continue;const names=w.rows.map(x=>x.player_name),plural=names.length>1;await pushEvent(env,key,allIds,plural?'🏆 Pobjednici '+n+'. kola':'🏆 Pobjednik '+n+'. kola',(plural?names.join(', ')+' su pobjednici':names[0]+' je pobjednik')+' kola s '+w.points+' bodova.');
  }
  for(const [cycle,end] of [[1,10],[2,19],[3,28],[4,38]]){
-  if(!await roundFinished(env,end))continue;const key='push:cycle:'+cycle;if(await first(env,'SELECT value FROM meta WHERE key=?',key))continue;const w=await cycleWinners(env,cycle);if(!w)continue;const names=w.rows.map(x=>x.name),plural=names.length>1;await pushEvent(env,key,allIds,plural?'🏆 Pobjednici '+cycle+'. kruga':'🏆 Pobjednik '+cycle+'. kruga',(plural?names.join(', ')+' su pobjednici':names[0]+' je pobjednik')+' '+cycle+'. kruga s '+w.points+' bodova.');
+  const key='push:cycle:'+cycle;if(await first(env,'SELECT value FROM meta WHERE key=?',key)||!await roundFinished(env,end))continue;const w=await cycleWinners(env,cycle);if(!w)continue;const names=w.rows.map(x=>x.name),plural=names.length>1;await pushEvent(env,key,allIds,plural?'🏆 Pobjednici '+cycle+'. kruga':'🏆 Pobjednik '+cycle+'. kruga',(plural?names.join(', ')+' su pobjednici':names[0]+' je pobjednik')+' '+cycle+'. kruga s '+w.points+' bodova.');
  }
  return {ok:true,configured:true};
 }
@@ -93,7 +117,7 @@ async function registrationEligibleNow(env,cycle){
  const prev=CYCLES.find(c=>c.id===Number(cycle)-1);return !!prev&&await roundFinished(env,prev.to);
 }
 async function registrationRequests(env){
- const rows=await all(env,"SELECT key,value FROM meta WHERE key LIKE 'registration:request:%' ORDER BY key");
+ const rows=await all(env,"SELECT key,value FROM meta WHERE key>='registration:request:' AND key<'registration:request;' ORDER BY key");
  const players=await all(env,'SELECT id,name,active FROM players');const byId=new Map(players.map(p=>[p.id,p]));
  return rows.map(r=>{const id=String(r.key).slice('registration:request:'.length),req=parseRegistration(r.value,id),player=byId.get(id);return {...req,name:player?.name||'Nepoznat igrač',active:player?.active===1};}).filter(x=>byId.has(x.playerId));
 }
@@ -106,8 +130,8 @@ async function registrationState(env){
  const data=await env.DB.batch([
   stmt(env,"SELECT key,value FROM meta WHERE key IN('registration_open','max_players')"),
   stmt(env,'SELECT COUNT(*) AS n FROM players WHERE active=1'),
-  stmt(env,"SELECT COUNT(*) AS n FROM meta WHERE key LIKE 'registration:slot:%'"),
-  stmt(env,"SELECT value FROM meta WHERE key LIKE 'registration:request:%'")
+  stmt(env,"SELECT COUNT(*) AS n FROM meta WHERE key>='registration:slot:' AND key<'registration:slot;'"),
+  stmt(env,"SELECT value FROM meta WHERE key>='registration:request:' AND key<'registration:request;'")
  ]);
  const settings=Object.fromEntries(data[0].results.map(x=>[x.key,x.value]));
  let maxPlayers=Number(settings.max_players??40);if(!Number.isInteger(maxPlayers)||maxPlayers<1||maxPlayers>200)maxPlayers=40;
@@ -144,12 +168,9 @@ async function bootstrap(env,u){
  const currentRound=rounds.find(r=>r.deadline!==null&&!r.locked)?.number||rounds.find(r=>r.deadline===null)?.number||38;
  const unfinished=rounds.filter(r=>!r.finished&&(r.live||r.started)&&r.deadline!==null&&r.locked);
  const activeRound=unfinished.filter(r=>r.live).at(-1)?.number||unfinished.at(-1)?.number||currentRound;
- const currentCycle=cycleFor(currentRound)||4,c=scopeRange(String(currentCycle));
- const bottom=await env.DB.batch([
-  stmt(env,`SELECT p.id,p.name,COALESCE(SUM(s.points),0) AS points FROM players p LEFT JOIN pick_scores s ON s.player_id=p.id AND s.round_no BETWEEN ? AND ? WHERE p.active=1 GROUP BY p.id,p.name`,c.from,c.to),
-  stmt(env,'SELECT COUNT(*) AS n FROM pick_scores WHERE round_no BETWEEN ? AND ? AND points IS NOT NULL',c.from,c.to)
- ]);
- const rows=bottom[0].results.map(x=>({...x,points:Number(x.points||0)})),hasScored=Number(bottom[1].results?.[0]?.n||0)>0,minPoints=rows.length?Math.min(...rows.map(x=>x.points)):null,mine=rows.find(x=>x.id===u.id);
+ const currentCycle=cycleFor(currentRound)||4;
+ const bottom=await cycleTotals(env,String(currentCycle));
+ const rows=bottom.rows,hasScored=bottom.scored>0,minPoints=rows.length?Math.min(...rows.map(x=>x.points)):null,mine=rows.find(x=>x.id===u.id);
  const wakeUp={active:!!(hasScored&&mine&&mine.points===minPoints),message:'Magarac jedan probudi se!',cycle:currentCycle,points:mine?.points??null};
  return {ok:true,user:{id:u.id,name:u.name,admin:u.is_admin===1},season:Number(env.SEASON||2026),cycles:CYCLES,rounds,teams:result[1].results,payments:result[2].results,settings:Object.fromEntries(result[3].results.map(x=>[x.key,x.value])),currentRound,activeRound,wakeUp,serverTime:now()};
 }
@@ -164,8 +185,7 @@ async function roundData(env,u,n){
   stmt(env,'SELECT t.id,t.name,t.base,t.color FROM teams t WHERE NOT EXISTS(SELECT 1 FROM picks p WHERE p.player_id=? AND p.cycle=? AND p.round_no<>? AND p.team_id=t.id) ORDER BY t.base,t.rowid',u.id,r.cycle,n),
   stmt(env,'SELECT COUNT(*) AS count FROM picks WHERE player_id=? AND cycle=? AND round_no<>? AND is_double=1',u.id,r.cycle,n),
   stmt(env,"SELECT value FROM meta WHERE key='player_order'"),
-  stmt(env,"SELECT u.id,u.name,COALESCE(SUM(s.points),0) AS points FROM players u LEFT JOIN pick_scores s ON s.player_id=u.id AND s.round_no BETWEEN ? AND ? WHERE u.active=1 GROUP BY u.id,u.name",scopeRange(String(r.cycle)).from,scopeRange(String(r.cycle)).to),
-  stmt(env,"SELECT key,value FROM meta WHERE key LIKE 'live-minute:%'")
+  stmt(env,"SELECT key,value FROM meta WHERE key>='live-minute:' AND key<'live-minute;'")
  ]);
  const pmap=new Map(data[2].results.map(p=>[p.player_id,p]));
  let savedOrder=[];try{savedOrder=JSON.parse(data[5].results?.[0]?.value||'[]');if(!Array.isArray(savedOrder))savedOrder=[];}catch{savedOrder=[];}
@@ -175,11 +195,11 @@ async function roundData(env,u,n){
   return ai-bi||Number(a.source_order||0)-Number(b.source_order||0);
  });
  const players=sourcePlayers.map(p=>{const pick=pmap.get(p.id);const visible=revealed||p.id===u.id;return {id:p.id,name:p.name,chosen:!!pick,mine:p.id===u.id,pick:visible&&pick?pick:null};});
- const cycleStandings=rank(data[6].results.map(p=>({...p,points:Number(p.points||0)})));
+ const cycleStandings=rank((await cycleTotals(env,String(r.cycle))).rows);
  const myStanding=cycleStandings.find(p=>p.id===u.id);
  const overview=myStanding?{place:myStanding.place,points:Number(myStanding.points||0)}:null;
  const miniStandings=cycleStandings.map(p=>({id:p.id,name:p.name,place:p.place,points:Number(p.points||0),mine:p.id===u.id}));
- const liveMinutes=new Map(data[7].results.map(x=>[x.key.slice('live-minute:'.length),Number(x.value)]));
+ const liveMinutes=new Map(data[6].results.map(x=>[x.key.slice('live-minute:'.length),Number(x.value)]));
  const fixtures=data[0].results.map(f=>({...f,live_minute:liveMinutes.get(String(f.id))??null}));
  return {ok:true,round:{...r,locked,revealed},fixtures,players,available:locked?[]:data[3].results,doubleAvailable:!locked&&data[4].results[0].count===0,myPick:pmap.get(u.id)||null,overview,miniStandings,serverTime:now()};
 }
@@ -302,7 +322,7 @@ export async function handle(request,env){
   const requestData={playerId:id,status:'pending',eligibleCycle,requestedAt:ts,approvedAt:null,rejectedAt:null,activatedAt:null};
   await env.DB.batch([
    stmt(env,`INSERT INTO players(id,name,name_key,password_hash,salt,iterations,active)
-    SELECT ?,?,?,?,?,?,0 WHERE (SELECT COUNT(*) FROM players WHERE active=1)+(SELECT COUNT(*) FROM meta WHERE key LIKE 'registration:slot:%') < ?`,id,name,nameKey,hash.password_hash,hash.salt,hash.iterations,cfg.maxPlayers),
+    SELECT ?,?,?,?,?,?,0 WHERE (SELECT COUNT(*) FROM players WHERE active=1)+(SELECT COUNT(*) FROM meta WHERE key>='registration:slot:' AND key<'registration:slot;') < ?`,id,name,nameKey,hash.password_hash,hash.salt,hash.iterations,cfg.maxPlayers),
    stmt(env,"INSERT INTO meta(key,value) SELECT ?,? WHERE EXISTS(SELECT 1 FROM players WHERE id=?)",registrationRequestKey(id),JSON.stringify(requestData),id),
    stmt(env,"INSERT INTO audit(actor_id,action,target) SELECT NULL,'self-register-pending',? WHERE EXISTS(SELECT 1 FROM players WHERE id=?)",id,id)
   ]);
@@ -409,7 +429,7 @@ export async function handle(request,env){
   const b=await bodyJson(request),name=cleanName(b.name);pinValid(b.password);const cfg=await registrationState(env);assert(!cfg.full,'Dosegnut je limit igraca ili zahtjeva na cekanju.',409);
   const hash=await passwordHash(b.password,env.AUTH_PEPPER),id=crypto.randomUUID(),nameKey=normalize(name);
   await stmt(env,`INSERT INTO players(id,name,name_key,password_hash,salt,iterations)
-   SELECT ?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM players WHERE active=1)+(SELECT COUNT(*) FROM meta WHERE key LIKE 'registration:slot:%') < ?`,id,name,nameKey,hash.password_hash,hash.salt,hash.iterations,cfg.maxPlayers).run();
+   SELECT ?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM players WHERE active=1)+(SELECT COUNT(*) FROM meta WHERE key>='registration:slot:' AND key<'registration:slot;') < ?`,id,name,nameKey,hash.password_hash,hash.salt,hash.iterations,cfg.maxPlayers).run();
   const created=await first(env,'SELECT id FROM players WHERE id=?',id);assert(created,'Dosegnut je limit igraca ili zahtjeva na cekanju.',409);
   await stmt(env,"INSERT INTO audit(actor_id,action,target) VALUES(?,'player-add',?)",u.id,id).run();return json({ok:true,player:{id,name,active:1,is_admin:0,payments:{}}},201);
  }
@@ -506,9 +526,10 @@ export default {
  return json({ok:false,error:message},status);
  }},
  async scheduled(event,env,ctx){ctx.waitUntil((async()=>{
- await env.DB.batch([stmt(env,'DELETE FROM sessions WHERE expires_at<=unixepoch()'),stmt(env,'DELETE FROM rate_limits WHERE expires_at<=unixepoch()')]);
+ const maintenance=new Date(event?.scheduledTime??Date.now()).getUTCMinutes()%15===0;
+ if(maintenance)await env.DB.batch([stmt(env,'DELETE FROM sessions WHERE expires_at<=unixepoch()'),stmt(env,'DELETE FROM rate_limits WHERE expires_at<=unixepoch()')]);
  try{await syncFootball(env,false);}catch{/* last_sync_error is persisted, no secrets in logs */}
- try{await activateApprovedRegistrations(env);}catch{/* odobrena registracija ce se ponovno provjeriti na sljedecem cron prolazu ili loginu */}
+ if(maintenance)try{await activateApprovedRegistrations(env);}catch{/* odobrena registracija ce se ponovno provjeriti na sljedecem odrzavanju ili loginu */}
  if(pushConfigured(env))try{await processPush(env);}catch{/* push se ponavlja na sljedecem cron prolazu; kljucevi se ne ispisuju */}
  })());}
 };

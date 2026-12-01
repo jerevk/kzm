@@ -217,7 +217,7 @@ async function load(view=state.view,silent=false,historyMode='push'){
 }
 function liveWindowOpen(){
  const now=Math.floor(Date.now()/1000);
- return (state.roundData?.fixtures||[]).some(f=>Number(f.manual_score)!==1&&Number(f.kickoff)>0&&Number(f.kickoff)<=now&&Number(f.kickoff)>=now-4*60*60);
+ return (state.roundData?.fixtures||[]).some(f=>Number(f.manual_score)!==1&&Number(f.kickoff)>0&&Number(f.kickoff)<=now&&Number(f.kickoff)>=now-3*60*60&&!['FINISHED','AWARDED','POSTPONED','CANCELLED'].includes(String(f.status||'').toUpperCase()));
 }
 async function liveRefreshTick(force=false){
  if(document.visibilityState==='hidden'||!state.boot||state.busy||state.liveRefreshing)return;
@@ -227,7 +227,7 @@ async function liveRefreshTick(force=false){
  if(state.view==='round'&&pickFormHasUnsavedChanges()&&getRoundCountdown(state.roundData?.round?.deadline,roundCountdownContext?.now()??Date.now()/1000).status!=='locked')return;
  const activeLive=state.view==='admin'&&Number(state.admin?.sourceRaceActive||0)>0||liveWindowOpen();
  // Keep live scoring responsive; other screens need no full reload every 15 seconds.
- const refreshInterval=activeLive?15000:60000;
+ const refreshInterval=activeLive?15000:300000;
  if(!force&&Date.now()-lastBackgroundRefresh<refreshInterval)return;
  lastBackgroundRefresh=Date.now();
  state.liveRefreshing=true;

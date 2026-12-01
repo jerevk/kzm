@@ -1,6 +1,6 @@
 import * as vm from 'node:vm';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
-import worker,{processPush} from '../src/worker.js';import {fresh,rawSnapshot,ADMIN_PASSWORD,USER_PASSWORD} from './helpers.mjs';
+import worker,{processPush,cycleTotals} from '../src/worker.js';import {fresh,rawSnapshot,ADMIN_PASSWORD,USER_PASSWORD} from './helpers.mjs';
 import {scorePick,cycleFor,rank,normalize} from '../src/rules.js';import {passwordHash} from '../src/auth.js';import {prepareSnapshot} from '../scripts/prepare-data.mjs';import {mapMatches,syncFootball,shouldPollFixture,testEspnSource,parseRezultatiLive} from '../src/football.js';
 const tests=[];const check=(name,fn)=>test(name,fn);
 check('Scoring preserves home/away/draw/double rules',()=>{assert.equal(scorePick(3,true,2,1),3);assert.equal(scorePick(3,true,1,1),0);assert.equal(scorePick(3,true,0,1),0);assert.equal(scorePick(3,false,1,2),4);assert.equal(scorePick(3,false,1,1),1);assert.equal(scorePick(3,false,2,1),0);assert.equal(scorePick(3,false,1,2,true),8);assert.equal(scorePick(3,false,null,null),null);});
@@ -405,7 +405,7 @@ check('Finished round labels every picked zero-point player as Pena kola or Pene
 });
 
 check('Frontend refreshes live matches quickly but throttles idle pages and preserves unsaved picks',()=>{
- const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');assert(app.includes('function liveWindowOpen()'));assert(app.includes('setInterval(liveRefreshTick,15000)'));assert(app.includes("['round','results','mine','stats','standings','admin']"));assert(app.includes('activeLive?15000:60000'));assert(app.includes('pickFormHasUnsavedChanges()'));assert(app.includes('refreshSnapshot(view,data,silent)'));assert(app.includes("api('/live/pulse',{})"));assert(app.includes('load(state.view,true)'));assert(app.includes('ESPN i Rezultati.com uspoređuju se tijekom utakmica'));
+ const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');assert(app.includes('function liveWindowOpen()'));assert(app.includes('setInterval(liveRefreshTick,15000)'));assert(app.includes("['round','results','mine','stats','standings','admin']"));assert(app.includes('activeLive?15000:300000'));assert(app.includes('pickFormHasUnsavedChanges()'));assert(app.includes('refreshSnapshot(view,data,silent)'));assert(app.includes("api('/live/pulse',{})"));assert(app.includes('load(state.view,true)'));assert(app.includes('ESPN i Rezultati.com uspoređuju se tijekom utakmica'));
 });
 
 check('Admin panel exposes source-race diagnostics and live fallback status',async()=>{const x=await fresh();try{
@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-home-transparent11'));
+ assert(html.includes('/app.js?v=20261201-low-read12'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-home-transparent11'));
+ assert(html.includes('app.js?v=20261201-low-read12'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -863,3 +863,16 @@ check('Ranking movement animation is reserved for the first foreground table ope
  const withoutComparison=gate();assert.equal(withoutComparison(false,null),false);assert.equal(withoutComparison(false,{}),false);
  assert(app.includes('if(claimFirstRankingAnimation(silent,d.comparison))'));
 });
+
+check('Efficient cycle totals match the authoritative SQL scoring view including live, imported, locked and inactive picks',async()=>{const x=await fresh();try{
+ const db=x.env.DB.sqlite;
+ await x.call('/pick',{cookie:x.userCookie,body:{round:1,teamId:'t1',double:true}});
+ await x.call('/pick',{cookie:x.adminCookie,body:{round:1,teamId:'t2',double:false}});
+ await x.call('/pick',{cookie:x.userCookie,body:{round:2,teamId:'t3',double:false}});
+ await x.call('/pick',{cookie:x.userCookie,body:{round:3,teamId:'t4',double:false}});
+ await x.call('/pick',{cookie:x.userCookie,body:{round:11,teamId:'t1',double:false}});
+ db.exec("UPDATE rounds SET deadline=unixepoch()-1 WHERE number IN(1,2,11); UPDATE fixtures SET status='IN_PLAY',home_score=1,away_score=1 WHERE id='f1'; INSERT INTO fixtures(id,round_no,home_id,away_id,kickoff,status,home_score,away_score) VALUES('f2',2,'t3','t5',unixepoch(),'FINISHED',2,0),('f2-later',2,'t3','t6',unixepoch()+20,'FINISHED',0,2); UPDATE picks SET imported_points=7 WHERE round_no=11; UPDATE picks SET imported_points=99 WHERE round_no=3;");
+ const compare=async(scope,from,to)=>{const actual=await cycleTotals(x.env,scope);const expected=db.prepare('SELECT u.id,u.name,u.active,COALESCE(SUM(s.points),0) AS points FROM players u LEFT JOIN pick_scores s ON s.player_id=u.id AND s.round_no BETWEEN ? AND ? WHERE u.active=1 GROUP BY u.id,u.name,u.active ORDER BY u.id').all(from,to).map(r=>({...r}));assert.deepEqual(actual.rows.slice().sort((a,b)=>a.id.localeCompare(b.id)),expected);assert.equal(actual.scored,db.prepare('SELECT COUNT(points) AS n FROM pick_scores WHERE round_no BETWEEN ? AND ?').get(from,to).n);};
+ await compare('1',1,10);await compare('2',11,19);await compare('all',1,38);
+ db.exec("UPDATE fixtures SET home_score=0,away_score=3,status='FINISHED' WHERE id='f1'; UPDATE players SET active=0 WHERE id='owner';");await compare('1',1,10);
+ }finally{x.env.DB.close();}});
