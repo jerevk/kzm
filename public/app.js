@@ -519,12 +519,12 @@ async function animateRankingRows(){
    const dy=before.get(r)-r.offsetTop;
    if(!dy)continue;
    const primary=r===row;
-   const animation=r.animate?.([{transform:'translateY('+dy+'px)',opacity:primary?.78:1},{transform:'translateY(0)',opacity:1}],{duration:primary?1050:700,easing:'cubic-bezier(.35,.05,.25,1)'});
+   const animation=r.animate?.([{transform:'translateY('+dy+'px)',opacity:primary?.78:1},{transform:'translateY(0)',opacity:1}],{duration:primary?750:500,easing:'cubic-bezier(.35,.05,.25,1)'});
    if(animation)animations.push(animation.finished.catch(()=>{}));
   }
   await Promise.all(animations);
   if(!current())return;
-  await new Promise(resolve=>setTimeout(resolve,150));
+  await new Promise(resolve=>setTimeout(resolve,80));
  }
 }
 function renderResults(d,silent=false){
