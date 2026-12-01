@@ -450,7 +450,7 @@ check('Push framework is modularized behind dedicated frontend and backend servi
 
 check('Opposing club picks mark both sides only after the round is revealed',()=>{
  const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
- const start=app.indexOf('function opposingPickPlayerIds(d)');const end=app.indexOf('function renderRound(d)',start);
+ const start=app.indexOf('function opposingPickPlayerIds(d)');const end=app.indexOf('function centerRoundChip(strip)',start);
  assert(start>=0&&end>start);
  const classify=Function('state',app.slice(start,end)+'; return opposingPickPlayerIds')({boot:{user:{id:'a'}}});
  const players=[{id:'a',pick:{team_id:'t1'}},{id:'b',pick:{team_id:'t2'}},{id:'c',pick:{team_id:'t1'}},{id:'d',pick:{team_id:'t3'}}];
@@ -464,7 +464,7 @@ check('Opposing club picks mark both sides only after the round is revealed',()=
 check('Opposing picks highlight only after revealing the round',()=>{
  const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
  const css=fs.readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
- const start=app.indexOf('function opposingPickPlayerIds(d){'),end=app.indexOf('function renderRound(d)',start);
+ const start=app.indexOf('function opposingPickPlayerIds(d){'),end=app.indexOf('function centerRoundChip(strip)',start);
  assert(start>=0&&end>start);
  const {runInNewContext}=vm;
  const fn=runInNewContext(app.slice(start,end)+';opposingPickPlayerIds',{state:{boot:{user:{id:'a'}}}});
@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-light-guard4'));
+ assert(html.includes('/app.js?v=20261201-nav-center5'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-light-guard4'));
+ assert(html.includes('app.js?v=20261201-nav-center5'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -829,4 +829,20 @@ check('Light-theme components opt out of browser auto-darkening without changing
  const css=fs.readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
  assert(css.includes(':root[data-theme="light"] *,\n:root[data-theme="light"] *::before,\n:root[data-theme="light"] *::after{color-scheme:only light!important}'));
  assert(css.includes(':root[data-theme="dark"]{color-scheme:dark!important}'));
+});
+
+check('Home centers selected round horizontally and navigation labels match page titles',()=>{
+ const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const css=fs.readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
+ const start=app.indexOf('function centerRoundChip(strip)'),end=app.indexOf("window.addEventListener('resize'",start);
+ const center=vm.runInNewContext(app.slice(start,end)+';centerRoundChip',{});
+ for(const width of [320,390,650]){
+  const strip={scrollLeft:80,clientWidth:width,clientLeft:0,getBoundingClientRect:()=>({left:12}),querySelector:()=>({getBoundingClientRect:()=>({left:12+300-80,width:59})})};
+  center(strip);assert.equal(strip.scrollLeft,300+59/2-width/2);
+ }
+ center(null);center({querySelector:()=>null});
+ assert(css.includes('scroll-snap-align:center'));assert(css.includes('calc((100% - 59px)/2 - 7px)'));
+ for(const name of ['Početna','Tablica','Statistika','Postavke'])assert(html.includes('<span>'+name+'</span>'));
+ assert(app.includes('<h1 class="kzm-page-title">Početna</h1>'));assert(app.includes("hero('Statistika'"));assert(app.includes("hero('Tablica'"));assert(html.includes('<h1 class="more-page-title">Postavke</h1>'));
 });

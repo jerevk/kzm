@@ -205,7 +205,7 @@ async function load(view=state.view,silent=false,historyMode='push'){
   if(view==='more'){$('#main').innerHTML='';}
   if(view==='rules'){renderRules();}
   if(view==='archive'){data=await api('/archive?season='+state.selectedSeason+'&scope='+state.archiveScope);if(seq!==state.sequence)return;renderArchive(data);}
-  if(view==='round'){data=await api('/round/'+state.round);if(seq!==state.sequence||(silent&&!data.round.locked&&(state.busy||pickFormHasUnsavedChanges()))||refreshSnapshot(view,data,silent))return;state.dashboard=data.overview||null;state.roundData=data;rememberRoundClock(data);renderRound(data);}
+  if(view==='round'){data=await api('/round/'+state.round);if(seq!==state.sequence||(silent&&!data.round.locked&&(state.busy||pickFormHasUnsavedChanges()))||refreshSnapshot(view,data,silent))return;state.dashboard=data.overview||null;state.roundData=data;rememberRoundClock(data);renderRound(data,silent);}
   if(view==='results'){data=await api('/results?scope='+state.scope);if(seq!==state.sequence||refreshSnapshot(view,data,silent))return;renderResults(data,silent);}
   if(view==='mine'){data=await api('/mine');if(seq!==state.sequence||refreshSnapshot(view,data,silent))return;renderMine(data);}
   if(view==='stats'){data=await api('/stats?scope='+state.scope);if(seq!==state.sequence||refreshSnapshot(view,data,silent))return;renderStats(data);}
@@ -376,7 +376,7 @@ function mobileRoundDashboard(d){
 }
 function roundNavigationHtml(d){
  const cycles=state.boot.cycles||[],rounds=(state.boot.rounds||[]).filter(r=>Number(r.cycle)===Number(d.round.cycle));
- return `<div class="kzm-round-navigation"><div class="kzm-cycle-tabs" aria-label="Krugovi">${cycles.map(c=>`<button type="button" data-cycle="${Number(c.id)}" class="${Number(c.id)===Number(d.round.cycle)?'active':''}">${Number(c.id)}. krug</button>`).join('')}</div><div class="kzm-round-chips" aria-label="Kola u krugu">${rounds.map(r=>`<button type="button" data-round="${Number(r.number)}" class="${Number(r.number)===Number(d.round.number)?'active':''}" aria-pressed="${Number(r.number)===Number(d.round.number)}"><small>KOLO</small><strong>${Number(r.number)}</strong><i class="${roundStatus(r)}" title="${roundStatusLabel(r)}"></i></button>`).join('')}</div></div>`;
+ return `<div class="kzm-round-navigation"><h1 class="kzm-page-title">Početna</h1><div class="kzm-cycle-tabs" aria-label="Krugovi">${cycles.map(c=>`<button type="button" data-cycle="${Number(c.id)}" class="${Number(c.id)===Number(d.round.cycle)?'active':''}">${Number(c.id)}. krug</button>`).join('')}</div><div class="kzm-round-chips" aria-label="Kola u krugu">${rounds.map(r=>`<button type="button" data-round="${Number(r.number)}" class="${Number(r.number)===Number(d.round.number)?'active':''}" aria-pressed="${Number(r.number)===Number(d.round.number)}"><small>KOLO</small><strong>${Number(r.number)}</strong><i class="${roundStatus(r)}" title="${roundStatusLabel(r)}"></i></button>`).join('')}</div></div>`;
 }
 function pickEditorHtml(d,p,disabled){
  const current=p?.team_id||'',currentTeam=d.available.find(t=>String(t.id)===String(current))||teamById(current);
@@ -416,7 +416,16 @@ function showPickConfetti(){
  for(let i=0;i<20;i++){const part=document.createElement('i');part.style.setProperty('--dx',Math.round(Math.cos(i*2.4)*160)+'px');part.style.setProperty('--dy',Math.round(Math.sin(i*2.4)*110-50)+'px');part.style.background=['#00ff85','#04f5ff','#e90052','#a44fbb'][i%4];host.appendChild(part);}
  document.body.appendChild(host);setTimeout(()=>host.remove(),950);
 }
-function renderRound(d){
+function centerRoundChip(strip){
+ const chip=strip?.querySelector('button.active');if(!chip)return;
+ const bounds=strip.getBoundingClientRect(),target=chip.getBoundingClientRect();
+ strip.scrollLeft+=target.left+target.width/2-bounds.left-strip.clientLeft-strip.clientWidth/2;
+}
+window.addEventListener('resize',()=>{if(state.view==='round')centerRoundChip($('.kzm-round-chips'));});
+function renderRound(d,silent=false){
+ const previousStrip=$('.kzm-round-chips');
+ const previousRound=previousStrip?.querySelector('button.active')?.dataset.round;
+ const previousScroll=previousStrip?.scrollLeft;
  const p=d.myPick,disabled=d.round.locked||state.boot.settings.picks_enabled!=='1';
  let pick='';
  if(!d.round.locked){
@@ -442,6 +451,9 @@ function renderRound(d){
  right+=renderRoundPickStats(d);
 
  $('#main').innerHTML=roundNavigationHtml(d)+roundCountdownCard(d)+`<div class="grid"><div><div class="card"><div class="card-head"><h2>Tvoj odabir</h2><span class="badge ${d.round.locked?'lock':'open'}">${d.round.locked?'ZAKLJUČANO':'OTVORENO'}</span></div>${pick}</div>${mobileRoundDashboard(d)}<div class="card"><div class="card-head"><h2>Raspored</h2><span class="pill">${d.fixtures.length} utakmica</span></div><div class="fixtures">${fixtures||empty('Raspored nije uvezen.')}</div></div></div><div>${right}</div></div>`;
+ const strip=$('.kzm-round-chips');
+ if(strip&&silent&&Number(previousRound)===Number(d.round.number)&&previousScroll!=null)strip.scrollLeft=previousScroll;
+ else centerRoundChip(strip);
  startRoundCountdown(d);
  if(roundComplete(d))setTimeout(()=>showRoundWinnerPopup(d),80);
 }
@@ -562,9 +574,9 @@ function renderPersonalStats(rows){
 }
 function renderMine(d){
  const rows=d.rows.filter(r=>state.scope==='all'||r.cycle===Number(state.scope));
- $('#main').innerHTML=hero('Moji odabiri i statistika','Tvoji rezultati po krugu ili za cijelu sezonu')+scopeSelect()+`<div class="card"><div class="card-head"><h2>Povijest odabira</h2></div><div class="table-wrap"><table><thead><tr><th>Kolo</th><th>Ekipa</th><th>DOUBLE</th><th>Rezultat</th><th class="right">Bodovi</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.round_no}</td><td>${teamPill(r.team_name)}</td><td>${r.is_double?doubleBadge(r,'x2'):'-'}</td><td>${r.home_score===null||r.home_score===undefined?'-':r.home_score+' : '+r.away_score}</td><td class="points right">${r.points??'-'}</td></tr>`).join('')}</tbody></table></div>${rows.length?'':empty('Nema odabira za ovaj prikaz.')}</div>`+renderPersonalStats(rows);
+ $('#main').innerHTML=hero('Statistika','Tvoji rezultati po krugu ili za cijelu sezonu')+scopeSelect()+`<div class="card"><div class="card-head"><h2>Povijest odabira</h2></div><div class="table-wrap"><table><thead><tr><th>Kolo</th><th>Ekipa</th><th>DOUBLE</th><th>Rezultat</th><th class="right">Bodovi</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r.round_no}</td><td>${teamPill(r.team_name)}</td><td>${r.is_double?doubleBadge(r,'x2'):'-'}</td><td>${r.home_score===null||r.home_score===undefined?'-':r.home_score+' : '+r.away_score}</td><td class="points right">${r.points??'-'}</td></tr>`).join('')}</tbody></table></div>${rows.length?'':empty('Nema odabira za ovaj prikaz.')}</div>`+renderPersonalStats(rows);
 }
-function renderStats(d){const max=Math.max(1,...d.rows.map(r=>r.count));$('#main').innerHTML=hero('Statistika','Koliko je puta koji klub biran')+scopeSelect()+`<div class="card"><div class="pick-stats-list">${d.rows.map(r=>`<div class="pick-stat-row"><div class="pick-stat-club">${clubBadge(r.name,'sm')}<span>${esc(r.name)}</span></div><div class="pick-stat-track"><span style="width:${Math.round(100*r.count/max)}%"></span></div><div class="pick-stat-count">${r.count}</div></div>`).join('')||empty('Jos nema odabira u zakljucanim kolima.')}</div></div>`;}
+function renderStats(d){const max=Math.max(1,...d.rows.map(r=>r.count));$('#main').innerHTML=hero('Statistika odabira klubova','Koliko je puta koji klub biran')+scopeSelect()+`<div class="card"><div class="pick-stats-list">${d.rows.map(r=>`<div class="pick-stat-row"><div class="pick-stat-club">${clubBadge(r.name,'sm')}<span>${esc(r.name)}</span></div><div class="pick-stat-track"><span style="width:${Math.round(100*r.count/max)}%"></span></div><div class="pick-stat-count">${r.count}</div></div>`).join('')||empty('Jos nema odabira u zakljucanim kolima.')}</div></div>`;}
 function renderStandings(d){$('#main').innerHTML=hero('Premier League uzivo','Poredak iz spremljenih zavrsenih utakmica')+`<div class="card"><div class="table-wrap"><table><thead><tr><th>#</th><th>Klub</th><th>Od.</th><th>P</th><th>N</th><th>I</th><th>Golovi</th><th>GR</th><th class="right">Bodovi</th></tr></thead><tbody>${d.rows.map(r=>`<tr><td><span class="pos">${r.place}</span></td><td><span class="club-inline">${clubBadge(r.name,'sm')}<strong>${esc(r.name)}</strong></span></td><td>${r.played}</td><td>${r.wins}</td><td>${r.draws}</td><td>${r.losses}</td><td>${r.gf}:${r.ga}</td><td>${r.gf-r.ga}</td><td class="points right">${r.points}</td></tr>`).join('')}</tbody></table></div><p class="fine">${esc(d.notice)}</p></div>`;}
 function adminPickEntry(playerId,round){return (state.admin?.picks||[]).find(p=>p.player_id===playerId&&Number(p.round_no)===Number(round))||null;}
 function syncAdminPickEditor(){
