@@ -730,6 +730,6 @@ body:has(.kzm-team-sheet.open,.kzm-pick-confirm.open){overflow:hidden}
 /* Center selected rounds, including the first and last, without vertical scrolling. */
 .kzm-round-navigation{width:100%;min-width:0;margin-inline:auto;grid-template-columns:minmax(0,1fr)}
 .kzm-page-title{font-size:26px;margin:0 0 6px;letter-spacing:-.8px;color:var(--ink)}
-.kzm-round-chips{min-width:0}
-.kzm-round-chips::before,.kzm-round-chips::after{content:"";flex:0 0 max(0px,calc((100% - 59px)/2 - 7px));pointer-events:none}
-.kzm-round-chips button{scroll-snap-align:center}
+.kzm-round-chips{min-width:0;--round-gap:7px;--round-width:calc((100% - 4 * var(--round-gap)) / 5);gap:var(--round-gap)}
+.kzm-round-chips::before,.kzm-round-chips::after{content:"";flex:0 0 max(0px,calc((100% - var(--round-width)) / 2 - var(--round-gap)));pointer-events:none}
+.kzm-round-chips button{flex:0 0 var(--round-width);min-width:0;scroll-snap-align:center}

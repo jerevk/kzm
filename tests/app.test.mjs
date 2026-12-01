@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-nav-center5'));
+ assert(html.includes('/app.js?v=20261201-five-rounds6'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-nav-center5'));
+ assert(html.includes('app.js?v=20261201-five-rounds6'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -838,11 +838,12 @@ check('Home centers selected round horizontally and navigation labels match page
  const start=app.indexOf('function centerRoundChip(strip)'),end=app.indexOf("window.addEventListener('resize'",start);
  const center=vm.runInNewContext(app.slice(start,end)+';centerRoundChip',{});
  for(const width of [320,390,650]){
-  const strip={scrollLeft:80,clientWidth:width,clientLeft:0,getBoundingClientRect:()=>({left:12}),querySelector:()=>({getBoundingClientRect:()=>({left:12+300-80,width:59})})};
-  center(strip);assert.equal(strip.scrollLeft,300+59/2-width/2);
+  const chipWidth=(width-28)/5;
+  const strip={scrollLeft:80,clientWidth:width,clientLeft:0,getBoundingClientRect:()=>({left:12}),querySelector:()=>({getBoundingClientRect:()=>({left:12+300-80,width:chipWidth})})};
+  center(strip);assert(Math.abs(strip.scrollLeft-(300+chipWidth/2-width/2))<1e-8);assert(Math.abs(5*chipWidth+28-width)<1e-8);
  }
  center(null);center({querySelector:()=>null});
- assert(css.includes('scroll-snap-align:center'));assert(css.includes('calc((100% - 59px)/2 - 7px)'));
+ assert(css.includes('scroll-snap-align:center'));assert(css.includes('--round-width:calc((100% - 4 * var(--round-gap)) / 5)'));assert(css.includes('flex:0 0 var(--round-width)'));assert(css.includes('calc((100% - var(--round-width)) / 2 - var(--round-gap))')); 
  for(const name of ['Početna','Tablica','Statistika','Postavke'])assert(html.includes('<span>'+name+'</span>'));
  assert(app.includes('<h1 class="kzm-page-title">Početna</h1>'));assert(app.includes("hero('Statistika'"));assert(app.includes("hero('Tablica'"));assert(html.includes('<h1 class="more-page-title">Postavke</h1>'));
 });
