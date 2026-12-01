@@ -17,25 +17,27 @@ jobs:
           set -euo pipefail
           cat > "$RUNNER_TEMP/usage-public.pem" <<'PEM'
           -----BEGIN PUBLIC KEY-----
-          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAxi1ocMWDJxMklCHgnS76
-          S/YoWVfJahwpM/7oJgcAp76cm3m9K87Edjfoxtur/Z+vBrMLvMyJUbdN1DXucdfh
-          4X8HVDaIdj3xSnfmF3T9wSIPkrNG8mHJHdKMRhNEqAsh24gNWAjJXwq4YB3v4Pmf
-          uZOddCSWNmeYp+pNR/O2UPzmUPpc1Y+qsf9AIBW/pYZgApD+0dHiAK2cO1SexKOK
-          nOvzdGdpi5CJLqBlwYqLgOCXzbz+n+ncwsAMVfeEVaymBAtBPcyZ2ewe1yAn4x9v
-          25Su4WHshfS9LnNhkL3t2uimpODb3dzhImULv/urKXS/wafNIAVAy9FtHEYMWLaA
-          rKZsust3TMx83A4I+Jk5mrXdAf9un5MNEYGC1khQDCBioYj11ZCI4FvLdnrI210o
-          pAmgt8lm6Ss/bmSC67AT/1oROfcU47/OATrNY6sR5AGAOi++7UIUQJ1i/N+6Mauq
-          m/pKoymgm3UR/Ib0n9dBdkYG6a+dOgMTv9zc16J0JlPLAgMBAAE=
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAujNUF8+s8mkhHIfCCDS/
+          vJ9mXQ9sdsuYzro/Si6mZUWhvUnaFCy1aXS6JWKqTnL+ABn9RC5jspoZ1olC+tXY
+          jlSdcjXj5eTyFy1B9MAV3DOxRmKInP/ldbXnHujqc7LnG8AUg18E26R6iSHCG65e
+          ALzq6PIz76TcN/nIvy6Si56ya+eiEZ/SbtxrG9S1nAYIzY5liRWa3rQBTISZ5Sc7
+          X9nKlkSFVlAFOWBU1AIZh9fW6zu0XWT9d4ylu9DBTYyWen5Ho3sgH2KemeVov0eV
+          aMlknFNxSE0KFFrejwQdm+I4Kiymsgw3lnltl07T9N8Z75moCvRYTVeHZp8pXq9Z
+          zB78g646NTNDeSQi7gc9LnhZoA1w21htxQw7nniQ6kXo4U3bRdxIZshRSe8ju1sF
+          aMcOomNi03jm2+gsu4GxEuVdRvUfHq50NXj86mv7gK9Fd5HvXXaMrAYtTfQc8GnK
+          6E3ipmvM+C4bYR7yUAsujMUK9G9x01UFcmiOD3DZxFAzAgMBAAE=
           -----END PUBLIC KEY-----
           PEM
           python3 - <<'PY'
           import datetime as d, json, os, urllib.request, urllib.error, subprocess, base64, zlib
           token=os.environ.get("CLOUDFLARE_API_TOKEN","")
           now=d.datetime.now(d.timezone.utc)
-          today=now.date()
+          cut=d.datetime.fromisoformat("2026-12-01T17:39:00+00:00")
+          end=now.replace(second=0,microsecond=0)-d.timedelta(minutes=5)
+          before=cut-(end-cut)
           account="b055478d1b312f96b178fb0d7b1c9fb6"
           db="2f803839-6e9d-47ac-93a0-5d7412c0ec83"
-          report={"utc":now.isoformat()}
+          report={"utc":now.isoformat(),"cut":cut.isoformat(),"end":end.isoformat(),"before":before.isoformat()}
           def fetch(label,selection):
               if not token:
                   report[label]={"error":"No deployment token available"};return
@@ -48,15 +50,14 @@ jobs:
                   report[label]={"http":e.code}
               except Exception as e:
                   report[label]={"error":type(e).__name__}
-          dates='date_geq:"'+str(today-d.timedelta(days=2))+'",date_leq:"'+str(today)+'"'
+          def interval(start,stop):
+              return 'datetime_geq:"'+start.isoformat().replace("+00:00","Z")+'",datetime_lt:"'+stop.isoformat().replace("+00:00","Z")+'"'
+          for label,start,stop in [("BEFORE",before,cut),("AFTER",cut,end)]:
+              filt=interval(start,stop)+',databaseId:"'+db+'"'
+              fetch(label,'d1AnalyticsAdaptiveGroups(limit:100,filter:{'+filt+'}){sum{rowsRead rowsWritten readQueries writeQueries}}')
+              fetch(label+"_MINUTES",'d1AnalyticsAdaptiveGroups(limit:1000,filter:{'+filt+'}){dimensions{datetimeMinute}sum{rowsRead rowsWritten}}')
+          dates='date_geq:"'+str(now.date()-d.timedelta(days=2))+'",date_leq:"'+str(now.date())+'"'
           fetch("D1_KZM",'d1AnalyticsAdaptiveGroups(limit:100,filter:{'+dates+',databaseId:"'+db+'"},orderBy:[date_ASC]){dimensions{date} sum{rowsRead rowsWritten readQueries writeQueries}}')
-          fetch("D1_ACCOUNT",'d1AnalyticsAdaptiveGroups(limit:100,filter:{'+dates+'},orderBy:[date_ASC]){dimensions{date} sum{rowsRead rowsWritten}}')
-          for day in [today-d.timedelta(days=1),today]:
-              start=d.datetime.combine(day,d.time.min,d.timezone.utc)
-              end=min(start+d.timedelta(days=1)-d.timedelta(seconds=1),now)
-              filt='datetime_geq:"'+start.isoformat().replace("+00:00","Z")+'",datetime_leq:"'+end.isoformat().replace("+00:00","Z")+'"'
-              fetch("WORKER_"+str(day),'workersInvocationsAdaptive(limit:1,filter:{'+filt+',scriptName:"kzm-novi-d9ad28"}){sum{requests errors subrequests}}')
-              fetch("WORKER_ACCOUNT_"+str(day),'workersInvocationsAdaptive(limit:1,filter:{'+filt+'}){sum{requests errors}}')
           data=zlib.compress(json.dumps(report,separators=(",",":")).encode())
           for offset in range(0,len(data),280):
               chunk=data[offset:offset+280]
