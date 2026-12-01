@@ -162,12 +162,9 @@ async function goHome(){
 function nav(){
  const archived=Number(state.selectedSeason)!==Number(state.boot.season);
  const seasonSelect=$('#season-select');if(seasonSelect)seasonSelect.value=String(state.selectedSeason);
- const currentNav=$('#current-season-nav');if(currentNav)currentNav.hidden=archived;
  document.querySelectorAll('[data-view]').forEach(b=>{b.hidden=archived&&!['archive','rules'].includes(b.dataset.view);});
 
  const topLabel=$('#top-season-label');if(topLabel)topLabel.textContent='Premier League '+state.selectedSeason+'/'+String(Number(state.selectedSeason)+1).slice(-2)+(archived?' · Arhiva':' · '+state.cycle+'. krug');
- $('#cycles').innerHTML=state.boot.cycles.map(c=>`<button data-cycle="${c.id}" class="${state.cycle===c.id?'active':''}">${c.id}. krug<small>Kola ${c.from}-${c.to}</small></button>`).join('');
- $('#rounds').innerHTML=state.boot.rounds.filter(r=>r.cycle===state.cycle).map(r=>`<button title="${roundStatusLabel(r)}" data-round="${r.number}" class="${state.round===r.number?'active':''}"><span class="round-status ${roundStatus(r)}"></span><span>${r.number}</span></button>`).join('');
  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===state.view));
  document.querySelectorAll('[data-mobile-tab]').forEach(b=>{const tab=b.dataset.mobileTab,selected=tab==='more'?state.view==='more':tab==='round'?state.view==='round':tab===state.view;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
  const admin=!!state.boot.user.admin;$('#admin-nav').hidden=!admin;$('#admin-section').hidden=!admin;
