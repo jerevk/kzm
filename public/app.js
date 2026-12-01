@@ -2,7 +2,7 @@ import {createPushManager} from './js/push.js';
 import {createNavigation} from './js/navigation.js?v=20261123-back1';
 import {getSeasonClubRanking} from './js/season-rules.js?v=20261123-clubs1';
 import {createServerClock,getRoundCountdown} from './js/countdown.js?v=20261123-player1';
-import {calculatePersonalStats} from './js/personal-stats.js?v=20261123-player1';
+import {calculatePersonalStats} from './js/personal-stats.js?v=20261201-draw-stats1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const attr=esc;
@@ -556,11 +556,11 @@ function renderPersonalStats(rows){
  const bestClubCard='<article class="personal-stat"><h3>'+(stats.bestClubs.length>1?'Klubovi s najviše bodova':'Klub s najviše bodova')+'</h3><div class="personal-stat-value personal-best-clubs">'+(stats.bestClubs.length?stats.bestClubs.map(c=>'<div class="personal-best-club" title="'+attr(c.name)+'" aria-label="'+attr(c.name+': '+c.points+' bodova')+'">'+(clubBadge(c.name,'personal-club-crest')||'<span class="personal-club-fallback">'+esc(c.name)+'</span>')+'<strong>'+Number(c.points)+' <small>bod.</small></strong></div>').join(''):'–')+'</div></article>';
  const statCard=(label,value,detail)=>`<article class="personal-stat"><h3>${esc(label)}</h3><div class="personal-stat-value">${esc(value)}</div><p>${esc(detail)}</p></article>`;
  return `<section class="card personal-stats-card"><div class="card-head"><h2>Moja statistika</h2><span class="pill">${state.scope==='all'?'Cijela sezona':Number(state.scope)+'. krug'}</span></div><p class="fine">${stats.settledPicks} završenih odabira · ${stats.pendingPicks} čeka ishod · ${stats.confirmedPoints} potvrđenih bodova</p><div class="personal-stat-grid">`+
-  statCard('Pogođeni odabiri',stats.settledPicks?stats.hits+' / '+stats.settledPicks:'–',stats.settledPicks?percent(stats.hitRate)+' uspješnosti · '+stats.misses+' bez bodova':'Još nema završenih odabira.')+
-  statCard('Pogođeni DOUBLE',stats.doubleSettled?stats.doubleHits+' / '+stats.doubleSettled:'–',(stats.doubleSettled?percent(stats.doubleHitRate)+' uspješnosti. ':'')+stats.doubleUsed+' iskorišteno · '+stats.doublePending+' čeka ishod')+
+  statCard('Pogođeni odabiri',stats.settledPicks?stats.hits+' / '+stats.settledPicks:'–',stats.settledPicks?percent(stats.hitRate)+' uspješnosti · '+stats.draws+' remi · '+stats.misses+' bez bodova':'Još nema završenih odabira.')+
+  statCard('Pogođeni DOUBLE',stats.doubleSettled?stats.doubleHits+' / '+stats.doubleSettled:'–',(stats.doubleSettled?percent(stats.doubleHitRate)+' uspješnosti · '+stats.doubleDraws+' remi · ':'')+stats.doubleUsed+' iskorišteno · '+stats.doublePending+' čeka ishod')+
   statCard(stats.bestRounds.length>1?'Najbolja kola':'Najbolje kolo',bestRounds?(stats.bestRounds.length>1?'Kola ':'Kolo ')+bestRounds:'–',stats.bestRounds.length?stats.bestRounds[0].points+' bodova po kolu':'Još nema potvrđenih bodova.')+
   bestClubCard+
-  '</div><p class="fine personal-stats-note">Pogođen je odabir koji donese barem jedan bod. Uspješnost i najbolji rezultati računaju se iz završenih odabira; oni koji čekaju ishod vode se zasebno.</p></section>';
+  '</div><p class="fine personal-stats-note">Pogođen je pobjednički odabir. Gostujući remi prikazuje se zasebno, a osvojeni bodovi ostaju u zbroju. Uspješnost i najbolji rezultati računaju se iz završenih odabira; oni koji čekaju ishod vode se zasebno.</p></section>';
 }
 function renderMine(d){
  const rows=d.rows.filter(r=>state.scope==='all'||r.cycle===Number(state.scope));

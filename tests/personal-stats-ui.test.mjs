@@ -109,3 +109,13 @@ test('Ranking movement labels distinguish up, down, unchanged and unavailable co
   assert.match(missing,/Još nema usporedbe/);assert.match(missing,/>–</);
  }
 });
+
+test('Personal statistics display scoring draws separately from wins',()=>{
+ const x=setup();
+ x.renderMine({rows:[{...pick(1,1,'Arsenal',1,true),base:3,home_score:1,away_score:1},{...pick(2,1,'Chelsea',2,true,1),base:4,home_score:0,away_score:0},pick(3,1,'Bournemouth',5,true)]});
+ assert.match(card(x.main.innerHTML,'Pogođeni odabiri'),/>1 \/ 3</);
+ assert.match(card(x.main.innerHTML,'Pogođeni odabiri'),/2 remi/);
+ assert.match(card(x.main.innerHTML,'Pogođeni DOUBLE'),/>0 \/ 1</);
+ assert.match(card(x.main.innerHTML,'Pogođeni DOUBLE'),/1 remi/);
+ assert.match(x.main.innerHTML,/8 potvrđenih bodova/);
+});

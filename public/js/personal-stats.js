@@ -6,6 +6,7 @@ export function calculatePersonalStats(rows = []) {
     settledPicks: 0,
     pendingPicks: 0,
     hits: 0,
+    draws: 0,
     misses: 0,
     hitRate: null,
     confirmedPoints: 0,
@@ -13,6 +14,7 @@ export function calculatePersonalStats(rows = []) {
     doubleSettled: 0,
     doublePending: 0,
     doubleHits: 0,
+    doubleDraws: 0,
     doubleMisses: 0,
     doubleHitRate: null,
     bestRounds: [],
@@ -39,12 +41,23 @@ export function calculatePersonalStats(rows = []) {
 
     stats.settledPicks += 1;
     stats.confirmedPoints += points;
-    if (points > 0) stats.hits += 1;
+    // A scoring away draw is not a winning pick. Older imports may have points but no final score.
+    const hasScore = pick.home_score != null && pick.away_score != null
+      && Number.isFinite(Number(pick.home_score)) && Number.isFinite(Number(pick.away_score));
+    const isAway = pick.team_id != null && pick.away_id != null
+      ? String(pick.team_id) === String(pick.away_id) : true;
+    const drawPoints = isDouble ? 2 : 1;
+    const isDraw = points === drawPoints && (hasScore
+      ? isAway && Number(pick.home_score) === Number(pick.away_score)
+      : Number(pick.base) >= 3);
+    if (isDraw) stats.draws += 1;
+    else if (points > 0) stats.hits += 1;
     else stats.misses += 1;
 
     if (isDouble) {
       stats.doubleSettled += 1;
-      if (points > 0) stats.doubleHits += 1;
+      if (isDraw) stats.doubleDraws += 1;
+      else if (points > 0) stats.doubleHits += 1;
       else stats.doubleMisses += 1;
     }
 

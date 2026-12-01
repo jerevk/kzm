@@ -8,26 +8,27 @@ const pick = (round_no, team_name, points, settled, is_double = false) => (
 
 test('personal stats return empty counts and null rates without picks', () => {
   assert.deepEqual(calculatePersonalStats([]), {
-    totalPicks: 0, settledPicks: 0, pendingPicks: 0, hits: 0, misses: 0,
+    totalPicks: 0, settledPicks: 0, pendingPicks: 0, hits: 0, draws: 0, misses: 0,
     hitRate: null, confirmedPoints: 0, doubleUsed: 0, doubleSettled: 0,
-    doublePending: 0, doubleHits: 0, doubleMisses: 0, doubleHitRate: null,
+    doublePending: 0, doubleHits: 0, doubleDraws: 0, doubleMisses: 0, doubleHitRate: null,
     bestRounds: [], bestClubs: [],
   });
   assert.deepEqual(calculatePersonalStats(), calculatePersonalStats([]));
 });
 
-test('positive scores including away draws are hits; live scores remain pending', () => {
+test('away draws are separate from winning picks; live scores remain pending', () => {
   const stats = calculatePersonalStats([
-    pick(1, 'Arsenal', 1, true),
+    { ...pick(1, 'Arsenal', 1, true), base: 3, team_id: 'a', away_id: 'a', home_id: 'b', home_score: 1, away_score: 1 },
     pick(2, 'Chelsea', 0, 1),
     pick(3, 'Fulham', 12, false),
   ]);
   assert.equal(stats.totalPicks, 3);
   assert.equal(stats.settledPicks, 2);
   assert.equal(stats.pendingPicks, 1);
-  assert.equal(stats.hits, 1);
+  assert.equal(stats.hits, 0);
+  assert.equal(stats.draws, 1);
   assert.equal(stats.misses, 1);
-  assert.equal(stats.hitRate, 50);
+  assert.equal(stats.hitRate, 0);
   assert.equal(stats.confirmedPoints, 1);
   assert.deepEqual(stats.bestRounds, [{ round: 1, points: 1 }]);
   assert.deepEqual(stats.bestClubs, [{ name: 'Arsenal', points: 1 }]);
@@ -129,4 +130,19 @@ test('calculating and sorting results never mutates input rows', () => {
   const stats = calculatePersonalStats(rows);
   assert.deepEqual(rows, before);
   assert.deepEqual(stats.bestRounds, [{ round: 1, points: 4 }, { round: 3, points: 4 }]);
+});
+
+test('DOUBLE away draws and imported away draws retain points without increasing hit rate',()=>{
+ const rows=[
+  {...pick(1,'Arsenal',2,true,1),base:3,home_score:2,away_score:2,team_id:'a',away_id:'a'},
+  {...pick(2,'Chelsea',1,true),base:4},
+  {...pick(3,'Fulham',0,true),base:4,home_score:1,away_score:1,team_id:'f',home_id:'f',away_id:'x'},
+  {...pick(4,'Everton',10,true,1),base:4,home_score:0,away_score:2,team_id:'e',away_id:'e'},
+  {...pick(5,'Brentford',1,false),base:3,home_score:1,away_score:1}
+ ];
+ const s=calculatePersonalStats(rows);
+ assert.equal(s.hits,1);assert.equal(s.draws,2);assert.equal(s.misses,1);
+ assert.equal(s.hitRate,25);assert.equal(s.confirmedPoints,13);
+ assert.equal(s.doubleHits,1);assert.equal(s.doubleDraws,1);assert.equal(s.doubleHitRate,50);
+ assert.equal(s.pendingPicks,1);
 });

@@ -348,7 +348,7 @@ export async function handle(request,env){
  }
  
  if(path==='/api/stats'&&method==='GET'){const c=scopeRange(url.searchParams.get('scope'));return json({ok:true,rows:await all(env,'SELECT t.name,COUNT(*) AS count FROM picks p JOIN teams t ON t.id=p.team_id JOIN rounds r ON r.number=p.round_no WHERE p.round_no BETWEEN ? AND ? AND r.deadline<=unixepoch() GROUP BY t.id,t.name ORDER BY count DESC,t.name',c.from,c.to)});}
- if(path==='/api/mine'&&method==='GET')return json({ok:true,rows:await all(env,`SELECT round_no,cycle,team_name,is_double,base,points,home_score,away_score,match_status,points IS NOT NULL AND (imported_points IS NOT NULL OR match_status IN('FINISHED','AWARDED')) AS settled FROM pick_scores WHERE player_id=? ORDER BY round_no`,u.id)});
+ if(path==='/api/mine'&&method==='GET')return json({ok:true,rows:await all(env,`SELECT round_no,cycle,team_id,home_id,away_id,team_name,is_double,base,points,home_score,away_score,match_status,points IS NOT NULL AND (imported_points IS NOT NULL OR match_status IN('FINISHED','AWARDED')) AS settled FROM pick_scores WHERE player_id=? ORDER BY round_no`,u.id)});
  if(path==='/api/standings'&&method==='GET')return json(await standings(env));
  assert(path.startsWith('/api/admin/'),'Nepoznata adresa.',404);requireAdmin(u);
  if(path==='/api/admin/panel'&&method==='GET')return json(await adminPanel(env));
