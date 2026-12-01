@@ -164,7 +164,6 @@ function nav(){
  const seasonSelect=$('#season-select');if(seasonSelect)seasonSelect.value=String(state.selectedSeason);
  document.querySelectorAll('[data-view]').forEach(b=>{b.hidden=archived&&!['archive','rules'].includes(b.dataset.view);});
 
- const topLabel=$('#top-season-label');if(topLabel)topLabel.textContent='Premier League '+state.selectedSeason+'/'+String(Number(state.selectedSeason)+1).slice(-2)+(archived?' · Arhiva':' · '+state.cycle+'. krug');
  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===state.view));
  document.querySelectorAll('[data-mobile-tab]').forEach(b=>{const tab=b.dataset.mobileTab,selected=tab==='more'?state.view==='more':tab==='round'?state.view==='round':tab===state.view;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
  const admin=!!state.boot.user.admin;$('#admin-nav').hidden=!admin;$('#admin-section').hidden=!admin;
@@ -187,7 +186,7 @@ async function enter(restoreHistory=true){
  state.round=state.boot.activeRound??state.boot.currentRound;state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;
  state.scope=String(state.cycle);state.archiveScope='all';state.editingPick=null;
  Object.assign(state,navigation.start(currentRoute(),{restore:restoreHistory}));
- $('#user-name').textContent=state.boot.user.name;$('#drawer-user').textContent=state.boot.user.name;
+ $('#drawer-user').textContent=state.boot.user.name;
  $('#loading').hidden=true;$('#login').hidden=true;$('#app').hidden=false;
  await load(state.view,false,'skip');
  lastBackgroundRefresh=Date.now();

@@ -53,10 +53,10 @@
       window.addEventListener('focus',checkPublishedVersion);
     })();
   </script>
-  <link rel="stylesheet" href="/style.css?v=20261201-two-stats1">
+  <link rel="stylesheet" href="/style.css?v=20261201-no-header1">
   <link rel="manifest" href="/manifest.webmanifest">
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-  <script type="module" src="/app.js?v=20261201-two-stats1"></script>
+  <script type="module" src="/app.js?v=20261201-no-header1"></script>
 </head>
 <body>
   <div id="loading" class="loading-screen">
@@ -97,14 +97,6 @@
   </section>
 
   <section id="app" hidden>
-    <div class="topbar">
-      <button class="back-nav" id="back-nav" data-action="back" type="button" title="Prethodni prikaz" aria-label="Natrag na prethodni prikaz" disabled>&#8592;</button>
-      <button class="hamb" data-action="menu" aria-label="Izbornik">&#9776;</button>
-      <div class="top-kzm-mark"><img src="https://kzm-push-bridge.djerkic10.workers.dev/assets/kzm-logo-v1.png" alt="Ko zadnji magarac"></div><div class="top-title">Ko zadnji magarac<small id="top-season-label">Premier League</small></div>
-      <div class="top-user" id="user-name"></div>
-      <button class="refresh" data-action="home" title="Trenutno kolo" aria-label="Vrati na trenutno kolo">&#8962;</button>
-    </div>
-
     <div id="safety-banner" class="notice" hidden></div>
     <div id="veil" class="overlay" hidden></div>
 
