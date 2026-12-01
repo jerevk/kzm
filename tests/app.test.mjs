@@ -885,3 +885,28 @@ check('Pick editor uses centered crests and equal-width club cards with clear po
  assert.match(css,/\.kzm-match-choices\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
  assert(app.includes('class="kzm-choice-unit"'));
 });
+
+check('Shared main and mini ranking snapshot is reused and refreshed after audited scoring changes',async()=>{
+ const x=await fresh();try{
+  x.env.RANKING_CACHE='1';
+  const db=x.env.DB.sqlite;
+  const mini=await x.call('/round/1',{cookie:x.userCookie});
+  assert.equal(mini.status,200);
+  const snapshot=()=>db.prepare("SELECT value FROM meta WHERE key='ranking:v1:1'").get()?.value;
+  const initial=snapshot();assert(initial);
+  const table=await x.call('/results?scope=1',{cookie:x.adminCookie});
+  assert.equal(table.status,200);
+  assert.equal(snapshot(),initial);
+  assert.deepEqual(mini.data.miniStandings.map(({id,name,place,points})=>({id,name,place,points})),table.data.rows.map(({id,name,place,points})=>({id,name,place,points})));
+  const old=await x.call('/round/2?mini=0',{cookie:x.userCookie});
+  assert.equal(old.status,200);assert.deepEqual(old.data.miniStandings,[]);
+  await x.call('/pick',{cookie:x.userCookie,body:{round:1,teamId:'t1',double:false}});
+  db.exec("UPDATE rounds SET deadline=unixepoch()-1 WHERE number=1; UPDATE fixtures SET status='IN_PLAY',home_score=2,away_score=0 WHERE id='f1'; INSERT INTO meta(key,value) VALUES('ranking_source_version','test-score-1')");
+  const updated=await x.call('/round/1',{cookie:x.userCookie});
+  assert.equal(updated.status,200);
+  assert(updated.data.miniStandings.find(r=>r.mine).points>0);
+  assert.notEqual(snapshot(),initial);
+  const changed=await x.call('/results?scope=1',{cookie:x.userCookie});
+  assert.equal(changed.data.rows.find(r=>r.id===x.userId).points,updated.data.miniStandings.find(r=>r.mine).points);
+ }finally{x.env.DB.close();}
+});

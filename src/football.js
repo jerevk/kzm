@@ -245,6 +245,7 @@ async function saveFootball(env,s,teams,matches,{manual=false}={}){
              WHEN fixtures.status IN('POSTPONED','CANCELLED') AND excluded.status NOT IN('POSTPONED','CANCELLED') THEN 'SCHEDULED'
              ELSE fixtures.status END`,JSON.stringify(scheduleFixtures)),
   s(`UPDATE rounds SET deadline=(SELECT MIN(kickoff)-7200 FROM fixtures WHERE round_no=rounds.number AND status NOT IN('CANCELLED','POSTPONED')) WHERE manual_deadline=0 AND(deadline IS NULL OR deadline>unixepoch()) AND EXISTS(SELECT 1 FROM fixtures WHERE round_no=rounds.number AND kickoff IS NOT NULL AND status NOT IN('CANCELLED','POSTPONED'))`),
+  s("INSERT INTO meta(key,value) VALUES('ranking_source_version',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",crypto.randomUUID()),
   s("INSERT INTO meta(key,value) VALUES('last_sync',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",String(now)),
   s("INSERT INTO meta(key,value) VALUES('last_sync_error','') ON CONFLICT(key) DO UPDATE SET value=''"),
   s("INSERT INTO meta(key,value) VALUES('last_sync_mode',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",manual?'manual-full':'live-active')
@@ -281,7 +282,14 @@ async function applyLiveRows(env,s,rows,source){
     WHEN status IN('FINISHED','AWARDED') AND ? NOT IN('FINISHED','AWARDED') THEN status
     WHEN ?='SCHEDULED' AND status IN('IN_PLAY','PAUSED','SUSPENDED') THEN status
     ELSE ? END
-   WHERE id=? AND manual_score=0`,hs,as,hs,hs,as,as,status,status,status,row.fixture_id));
+   WHERE id=? AND manual_score=0 AND (
+     (? IS NOT NULL AND ? IS NOT NULL AND (home_score IS NOT ? OR away_score IS NOT ?))
+     OR status IS NOT CASE
+      WHEN status IN('FINISHED','AWARDED') AND ? NOT IN('FINISHED','AWARDED') THEN status
+      WHEN ?='SCHEDULED' AND status IN('IN_PLAY','PAUSED','SUSPENDED') THEN status
+      ELSE ? END
+    )`,hs,as,hs,hs,as,as,status,status,status,row.fixture_id,hs,as,hs,as,status,status,status));
+  ops.push(s("INSERT INTO meta(key,value) SELECT 'ranking_source_version',? WHERE changes()>0 ON CONFLICT(key) DO UPDATE SET value=excluded.value",crypto.randomUUID()));
   const terminal=TERMINAL_STATUSES.includes(status)&&(!(status==='FINISHED'||status==='AWARDED')||(hs!==null&&as!==null));
   const key='live-terminal:'+row.fixture_id;
   if(terminal)ops.push(s('INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',key,String(row.observed_at||Math.floor(Date.now()/1000))));

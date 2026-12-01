@@ -755,3 +755,7 @@ body:has(.kzm-team-sheet.open,.kzm-pick-confirm.open){overflow:hidden}
 .kzm-team-choice.selected:after{content:"\2713";position:absolute;top:7px;right:7px;display:grid;place-items:center;width:20px;height:20px;background:#00ff85;color:#210725;border-radius:50%;font-weight:950;font-size:12px}
 .kzm-team-choice:disabled{opacity:.48}
 @media(max-width:360px){.kzm-match-option{padding:7px}.kzm-match-choices{gap:6px}.kzm-team-choice{padding:5px 4px!important;grid-template-rows:39px minmax(25px,auto) auto auto!important;min-height:100px}.kzm-choice-logo{height:39px}.club-badge.kzm-choice-crest{width:36px;height:36px}.kzm-team-choice strong{font-size:12px}}
+
+/* Moving player passes in front of other rows, with an opaque surface. */
+.ranking-table tbody tr.ranking-moving-up{position:relative;z-index:5;background:var(--white);box-shadow:0 3px 12px rgba(0,0,0,.15)}
+.ranking-table tbody tr.ranking-moving-up:not(.me)>td{background:var(--white)}

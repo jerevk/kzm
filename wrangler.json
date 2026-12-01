@@ -21,7 +21,8 @@
   ],
   "vars": {
     "PROJECT_ID": "c4ce7f17-0775-4466-bac6-caa3f7a56cb9",
-    "SEASON": "2026"
+    "SEASON": "2026",
+    "RANKING_CACHE": "1"
   },
   "triggers": {
     "crons": [

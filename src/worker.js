@@ -169,12 +169,12 @@ async function bootstrap(env,u){
  const unfinished=rounds.filter(r=>!r.finished&&(r.live||r.started)&&r.deadline!==null&&r.locked);
  const activeRound=unfinished.filter(r=>r.live).at(-1)?.number||unfinished.at(-1)?.number||currentRound;
  const currentCycle=cycleFor(currentRound)||4;
- const bottom=await cycleTotals(env,String(currentCycle));
- const rows=bottom.rows,hasScored=bottom.scored>0,minPoints=rows.length?Math.min(...rows.map(x=>x.points)):null,mine=rows.find(x=>x.id===u.id);
+ const bottom=await sharedRanking(env,String(currentCycle));
+ const rows=bottom.rows,hasScored=!!bottom.comparison,minPoints=rows.length?Math.min(...rows.map(x=>x.points)):null,mine=rows.find(x=>x.id===u.id);
  const wakeUp={active:!!(hasScored&&mine&&mine.points===minPoints),message:'Magarac jedan probudi se!',cycle:currentCycle,points:mine?.points??null};
  return {ok:true,user:{id:u.id,name:u.name,admin:u.is_admin===1},season:Number(env.SEASON||2026),cycles:CYCLES,rounds,teams:result[1].results,payments:result[2].results,settings:Object.fromEntries(result[3].results.map(x=>[x.key,x.value])),currentRound,activeRound,wakeUp,serverTime:now()};
 }
-async function roundData(env,u,n){
+async function roundData(env,u,n,includeMini=true){
  const r=await first(env,'SELECT * FROM rounds WHERE number=?',n);assert(r,'Kolo nije pronadjeno.',404);
  const revealed=r.deadline!==null&&r.deadline<=now();
  const locked=r.deadline===null||revealed;
@@ -195,7 +195,7 @@ async function roundData(env,u,n){
   return ai-bi||Number(a.source_order||0)-Number(b.source_order||0);
  });
  const players=sourcePlayers.map(p=>{const pick=pmap.get(p.id);const visible=revealed||p.id===u.id;return {id:p.id,name:p.name,chosen:!!pick,mine:p.id===u.id,pick:visible&&pick?pick:null};});
- const cycleStandings=rank((await cycleTotals(env,String(r.cycle))).rows);
+ const cycleStandings=includeMini?(await sharedRanking(env,String(r.cycle))).rows:[];
  const myStanding=cycleStandings.find(p=>p.id===u.id);
  const overview=myStanding?{place:myStanding.place,points:Number(myStanding.points||0)}:null;
  const miniStandings=cycleStandings.map(p=>({id:p.id,name:p.name,place:p.place,points:Number(p.points||0),mine:p.id===u.id}));
@@ -203,7 +203,7 @@ async function roundData(env,u,n){
  const fixtures=data[0].results.map(f=>({...f,live_minute:liveMinutes.get(String(f.id))??null}));
  return {ok:true,round:{...r,locked,revealed},fixtures,players,available:locked?[]:data[3].results,doubleAvailable:!locked&&data[4].results[0].count===0,myPick:pmap.get(u.id)||null,overview,miniStandings,serverTime:now()};
 }
-async function resultsData(env,u,scope){
+async function calculateRanking(env,scope){
  const c=scopeRange(scope);
  // Reuse published scores once for the comparison boundary and both point totals.
  const rows=await all(env,`WITH scoped_scores AS MATERIALIZED (
@@ -222,6 +222,39 @@ async function resultsData(env,u,scope){
  const comparisonRound=rows[0]?.comparison_round??null;
  const comparison=comparisonRound===null?null:{round:comparisonRound};
  const previousPlaces=new Map(comparison?rank(rows.map(r=>({id:r.id,name:r.name,points:r.previous_points}))).map(r=>[r.id,r.place]):[]);
+ const ranked=rank(rows.map(({previous_points,comparison_round,...r})=>r)).map(r=>{const previousPlace=previousPlaces.get(r.id)??null;return {...r,previousPlace,placeChange:previousPlace===null?null:previousPlace-r.place};});
+ return {rows:ranked,comparison};
+}
+// Shared D1 snapshot: only public rank and points, never individual payments or unrevealed picks.
+const rankingInFlight=new WeakMap();
+const rankingStampSql="SELECT (SELECT value FROM meta WHERE key=?) AS snapshot,(SELECT value FROM meta WHERE key='ranking_source_version') AS revision,(SELECT MAX(id) FROM audit) AS audit_id";
+async function sharedRanking(env,scope){
+ const c=scopeRange(scope),key='ranking:v1:'+String(c.id||'all');
+ if(String(env.RANKING_CACHE)!=='1')return calculateRanking(env,scope);
+ const stamp=await first(env,rankingStampSql,key),ts=now();
+ let cached;try{cached=JSON.parse(stamp?.snapshot||'null');}catch{}
+ if(cached&&cached.revision===stamp.revision&&cached.auditId===stamp.audit_id&&cached.expiresAt>ts)return cached.data;
+ let pending=rankingInFlight.get(env.DB);if(!pending){pending=new Map();rankingInFlight.set(env.DB,pending);}
+ const jobKey=JSON.stringify([key,stamp.revision,stamp.audit_id]);
+ if(pending.has(jobKey))return pending.get(jobKey);
+ const job=(async()=>{
+  const next=await first(env,'SELECT MIN(deadline) AS deadline FROM rounds WHERE number BETWEEN ? AND ? AND deadline>?',c.from,c.to,ts);
+  const data=await calculateRanking(env,scope);
+  const expiresAt=Math.min(ts+300,Number(next?.deadline??ts+300));
+  if(expiresAt>now()){
+   const value=JSON.stringify({revision:stamp.revision,auditId:stamp.audit_id,expiresAt,data});
+   await stmt(env,`INSERT INTO meta(key,value) SELECT ?,?
+    WHERE (SELECT value FROM meta WHERE key='ranking_source_version') IS ?
+      AND (SELECT MAX(id) FROM audit) IS ?
+    ON CONFLICT(key) DO UPDATE SET value=excluded.value`,key,value,stamp.revision,stamp.audit_id).run();
+  }
+  return data;
+ })();
+ pending.set(jobKey,job);
+ try{return await job;}finally{if(pending.get(jobKey)===job)pending.delete(jobKey);}
+}
+async function resultsData(env,u,scope){
+ const c=scopeRange(scope),{rows,comparison}=await sharedRanking(env,scope);
  const pays=u.is_admin===1?await all(env,'SELECT player_id,cycle,paid FROM payments'):await all(env,'SELECT player_id,cycle,paid FROM payments WHERE player_id=?',u.id);
  const doubles=await all(env,`SELECT p.player_id,p.cycle,p.round_no,p.points,p.points IS NOT NULL AND (p.imported_points IS NOT NULL OR p.match_status IN('FINISHED','AWARDED')) AS settled FROM pick_scores p JOIN rounds r ON r.number=p.round_no WHERE p.is_double=1 AND p.round_no BETWEEN ? AND ? AND ((r.deadline IS NOT NULL AND r.deadline<=unixepoch()) OR p.player_id=?) ORDER BY p.round_no`,c.from,c.to,u.id);
  const recentPicks=await all(env,`SELECT s.player_id,s.round_no,s.points,s.is_double,
@@ -233,13 +266,13 @@ async function resultsData(env,u,scope){
  for(const p of recentPicks){const key=String(p.player_id);if(!formByPlayer.has(key))formByPlayer.set(key,[]);
   formByPlayer.get(key).push({round:Number(p.round_no),points:p.points==null?null:Number(p.points),double:!!p.is_double,settled:!!p.settled});}
 
- const ranked=rank(rows.map(({previous_points,comparison_round,...r})=>({
+ const ranked=rows.map(r=>({
   ...r,
   payments:Object.fromEntries(pays.filter(p=>p.player_id===r.id).map(p=>[p.cycle,p.paid===null?null:!!p.paid])),
   doubles:doubles.filter(p=>p.player_id===r.id).map(p=>p.cycle),
   doubleRounds:doubles.filter(p=>p.player_id===r.id).map(p=>({cycle:p.cycle,round:p.round_no,points:p.points,settled:!!p.settled})),
   form:formByPlayer.get(String(r.id))||[]
- }))).map(r=>{const previousPlace=previousPlaces.get(r.id)??null;return {...r,previousPlace,placeChange:previousPlace===null?null:previousPlace-r.place};});
+ }));
  let cycleInfo=null;
  if(c.id){
   const endFixtures=await all(env,'SELECT status,home_score,away_score FROM fixtures WHERE round_no=?',c.to);
@@ -335,7 +368,7 @@ export async function handle(request,env){
  if(path==='/api/bootstrap'&&method==='GET')return json(await bootstrap(env,u));
  if(path==='/api/live/pulse'&&method==='POST'){await bodyJson(request);try{const result=await syncFootball(env,false);if(pushConfigured(env)&&!result.skipped)try{await processPush(env);}catch{}return json(result);}catch(e){return json({ok:true,mode:'degraded',skipped:true,error:String(e.message||e).slice(0,300)});}}
  const roundMatch=path.match(/^\/api\/round\/(\d+)$/);
- if(roundMatch&&method==='GET')return json(await roundData(env,u,integer(Number(roundMatch[1]),1,38,'kolo')));
+ if(roundMatch&&method==='GET')return json(await roundData(env,u,integer(Number(roundMatch[1]),1,38,'kolo'),url.searchParams.get('mini')!=='0'));
  if(path==='/api/pick'&&method==='POST'){
   let attemptedRound=null;
   try{
