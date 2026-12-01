@@ -366,9 +366,7 @@ function miniStandingsHtml(d){
 }
 function mobileRoundDashboard(d){
  if(Number(d?.round?.number)!==Number(state.boot?.currentRound))return '';
- const me=d.overview||state.dashboard,points=me?Number(me.points||0):null;
- const all=d.miniStandings||[],lead=all[0]?.points,gap=points!==null&&Number.isFinite(Number(lead))?Math.max(0,Number(lead)-points):null;
- return `<section class="mobile-dashboard" aria-label="Moji podaci aktualnog kruga"><div class="dashboard-tiles"><div class="dashboard-tile kzm-metric"><span class="dashboard-label">Moj poredak</span><strong class="dashboard-value">${me?.place??'–'}${me?'.':''}</strong><span class="dashboard-caption">${all.length?'od '+all.length+' igrača':'Aktualni krug'}</span></div><div class="dashboard-tile kzm-metric"><span class="dashboard-label">Moji bodovi</span><strong class="dashboard-value">${points??'–'}</strong><span class="dashboard-caption">${gap===null?Number(d.round.cycle)+'. krug':gap===0?'Na vrhu poretka':gap+' do vodećeg'}</span></div>${miniStandingsHtml(d)}</div></section>`;
+ return '<section class="mobile-dashboard" aria-label="Tvoje susjedstvo"><div class="dashboard-tiles">'+miniStandingsHtml(d)+'</div></section>';
 }
 function roundNavigationHtml(d){
  const cycles=state.boot.cycles||[],rounds=(state.boot.rounds||[]).filter(r=>Number(r.cycle)===Number(d.round.cycle));
