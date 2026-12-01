@@ -198,7 +198,7 @@ async function resultsData(env,u,scope){
  const comparisonRound=rows[0]?.comparison_round??null;
  const comparison=comparisonRound===null?null:{round:comparisonRound};
  const previousPlaces=new Map(comparison?rank(rows.map(r=>({id:r.id,name:r.name,points:r.previous_points}))).map(r=>[r.id,r.place]):[]);
- const pays=await all(env,'SELECT player_id,cycle,paid FROM payments');
+ const pays=u.is_admin===1?await all(env,'SELECT player_id,cycle,paid FROM payments'):await all(env,'SELECT player_id,cycle,paid FROM payments WHERE player_id=?',u.id);
  const doubles=await all(env,`SELECT p.player_id,p.cycle,p.round_no,p.points,p.points IS NOT NULL AND (p.imported_points IS NOT NULL OR p.match_status IN('FINISHED','AWARDED')) AS settled FROM pick_scores p JOIN rounds r ON r.number=p.round_no WHERE p.is_double=1 AND p.round_no BETWEEN ? AND ? AND ((r.deadline IS NOT NULL AND r.deadline<=unixepoch()) OR p.player_id=?) ORDER BY p.round_no`,c.from,c.to,u.id);
  const recentPicks=await all(env,`SELECT s.player_id,s.round_no,s.points,s.is_double,
   (s.points IS NOT NULL AND (s.imported_points IS NOT NULL OR s.match_status IN('FINISHED','AWARDED'))) AS settled

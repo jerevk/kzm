@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261127-fast-mobile1'));
+ assert(html.includes('/app.js?v=20261201-pl-redesign1'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261127-fast-mobile1'));
+ assert(html.includes('app.js?v=20261201-pl-redesign1'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -742,4 +742,36 @@ check('Installed Chrome app checks published version on open and resume without 
  assert.equal(storageWrite,1);
  assert.equal(html.includes('localStorage.clear()'),false);
  assert.equal(html.includes('sessionStorage.clear()'),false);
+});
+
+check('Redesign fixture picker excludes used clubs and calculates away DOUBLE preview without saving',()=>{
+ const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=app.indexOf('function pickEditorHtml('),end=app.indexOf('function showPickConfetti(',start);
+ assert(start>=0&&end>start);
+ const teams=[{id:'home',name:'Arsenal',base:3},{id:'away',name:'Chelsea',base:4},{id:'used',name:'Liverpool',base:3}];
+ const d={round:{number:14},available:[teams[0],teams[1]],fixtures:[{home_id:'home',away_id:'away',home_name:'Arsenal',away_name:'Chelsea',kickoff:1800000000},{home_id:'used',away_id:'away',home_name:'Liverpool',away_name:'Chelsea'}],players:[],doubleAvailable:true};
+ const elements={'#pick-form':{elements:{team:{value:'away'},double:{checked:false}}},'#kzm-confirm-logo':{},'#kzm-confirm-name':{},'#kzm-confirm-opponent':{},'#kzm-confirm-points':{}};
+ const context={state:{roundData:d},$:s=>elements[s],esc:String,attr:String,teamById:id=>teams.find(t=>t.id===id),clubBadge:name=>'<img alt="'+name+'">',formatTime:()=> 'Termin'};
+ const f=vm.runInNewContext(app.slice(start,end)+';({pickEditorHtml,updatePickConfirmation})',context);
+ const html=f.pickEditorHtml(d,null,false);
+ assert.match(html,/data-pick-team="used"[^>]*disabled/);
+ assert.match(html,/id="pick-confirm"/);
+ assert.match(html,/POTVRDI EKIPU/);
+ f.updatePickConfirmation();assert.equal(elements['#kzm-confirm-points'].textContent,'+5');
+ elements['#pick-form'].elements.double.checked=true;f.updatePickConfirmation();assert.equal(elements['#kzm-confirm-points'].textContent,'+10');
+ assert.match(elements['#kzm-confirm-opponent'].textContent,/U gostima kod Arsenal/);
+ assert.match(f.pickEditorHtml({...d,doubleAvailable:false},null,false),/name="double"[^>]*disabled/);
+});
+check('Redesign rankings keep other players payment information private but preserve admin access',async()=>{
+ const x=await fresh();
+ try{
+  const owner=(await x.call('/bootstrap',{cookie:x.adminCookie})).data.user.id;
+  assert.equal((await x.call('/admin/players/'+owner+'/payment',{cookie:x.adminCookie,body:{cycle:1,paid:true}})).status,200);
+  assert.equal((await x.call('/admin/players/'+x.userId+'/payment',{cookie:x.adminCookie,body:{cycle:1,paid:false}})).status,200);
+  const own=await x.call('/results?scope=1',{cookie:x.userCookie});
+  assert.equal(own.status,200);assert.equal(own.data.rows.find(r=>r.id===x.userId).payments['1'],false);
+  assert.deepEqual(own.data.rows.find(r=>r.id===owner).payments,{});
+  const admin=await x.call('/results?scope=1',{cookie:x.adminCookie});
+  assert.equal(admin.status,200);assert.equal(admin.data.rows.find(r=>r.id===owner).payments['1'],true);assert.equal(admin.data.rows.find(r=>r.id===x.userId).payments['1'],false);
+ }finally{x.env.DB.close();}
 });

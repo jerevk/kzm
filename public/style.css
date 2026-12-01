@@ -523,3 +523,98 @@ tr.opposing-pick td:first-child strong{color:#a31332}
  .ranking-form-mobile .ranking-form-dots{gap:3px;max-width:100%}
  .ranking-form-mobile .ranking-form-dot{width:8px;height:8px}
 }
+
+/* KZM mobile redesign, 2026-12-01. Real API data and vector crests. */
+:root{--paper:#f4f1f6;--radius:18px;--shadow:0 2px 12px rgba(55,0,60,.065)}
+:root[data-theme="dark"]{--paper:#15101b;--white:#241b2c;--line:#46344e;--ink:#f6eff8;--text:#f6eff8;--muted:#c0afc8;--shadow:0 2px 12px rgba(0,0,0,.2)}
+.sr-only{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;padding:0!important;margin:0!important;border:0!important}
+html{scrollbar-gutter:stable}body{overflow-x:hidden}.topbar{background:#37003c!important;box-shadow:none;border-bottom:3px solid #00ff85;height:72px;gap:10px}
+.topbar:after{content:"";height:3px;position:absolute;bottom:-3px;left:0;right:0;background:linear-gradient(90deg,#00ff85,#04f5ff,#e90052,#00ff85);background-size:200% 100%;animation:kzmAccent 7s linear infinite}
+.top-kzm-mark{width:39px;height:39px;display:grid;place-items:center;flex:none;border-radius:11px;background:white;color:#37003c;font-size:13px;font-weight:950;letter-spacing:-.7px}
+.top-title{font-size:17px;font-weight:900;letter-spacing:-.4px;line-height:1.15}.top-title small{display:block;color:#dac6e0;letter-spacing:0;font-size:10px;font-weight:600;margin-top:4px;white-space:nowrap}
+.card{border-radius:19px;border:1px solid var(--line);box-shadow:var(--shadow);background:var(--white)}.card h2,.card-title{font-size:16px;letter-spacing:-.45px}.grid>div{min-width:0}
+.hero{background:#37003c;border-radius:19px;box-shadow:none}.hero h2{font-size:25px;font-weight:900}
+.kzm-enter .card{animation:kzmAppear .2s ease-out}
+.kzm-round-navigation{display:grid;gap:9px;margin-bottom:12px}
+.kzm-cycle-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;background:var(--white);border:1px solid var(--line);border-radius:13px}
+.kzm-cycle-tabs button{border:0;border-radius:10px;padding:9px 2px;background:transparent;color:var(--muted);font-size:12px;font-weight:800;min-width:0}
+.kzm-cycle-tabs button.active{background:#37003c;color:white}
+.kzm-round-chips{display:flex;gap:7px;overflow-x:auto;padding:3px 1px 5px;scrollbar-width:thin;scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+.kzm-round-chips button{scroll-snap-align:start;flex:0 0 59px;border:1px solid var(--line);border-radius:13px;background:var(--white);color:var(--ink);padding:8px 4px;display:flex;align-items:center;flex-direction:column;gap:3px}
+.kzm-round-chips small{font-size:8px;letter-spacing:1.1px;font-weight:800;color:var(--muted)}.kzm-round-chips strong{font-size:21px;font-weight:950;line-height:1.1}
+.kzm-round-chips i{width:6px;height:6px;border-radius:50%;background:#c9becd}.kzm-round-chips i.open{background:#00bb6b}.kzm-round-chips button.active{background:#37003c;color:#fff;border-color:#00ff85;box-shadow:0 0 0 2px #00ff8540}.kzm-round-chips button.active small{color:#d9c6e0}
+.round-countdown.kzm-round-hero{position:relative;display:block!important;border:0!important;padding:18px;background:#37003c!important;color:white!important;border-radius:20px;box-shadow:none;margin:0 0 14px;overflow:hidden}
+.kzm-round-hero:after{content:"";position:absolute;right:-34px;top:-35px;width:95px;height:95px;border:2px dashed #04f5ff55;border-radius:50%;pointer-events:none}
+.kzm-round-head{display:flex;justify-content:space-between;align-items:center;gap:8px;position:relative;z-index:1;margin-bottom:13px;font-size:10px;font-weight:900;letter-spacing:1px;color:#00ff85}
+.kzm-live-status{color:#e6d3ed;letter-spacing:0;font-weight:600;display:flex;align-items:center;gap:5px;font-size:10px}.kzm-live-status i{width:6px;height:6px;border-radius:50%;background:#00ff85}
+.kzm-round-hero[data-status="locked"] .kzm-live-status i,.kzm-round-hero[data-status="unset"] .kzm-live-status i{background:#e90052}
+.kzm-round-hero .countdown-title{color:#d9c6e0;font-size:12px;text-transform:none;font-weight:600;margin-bottom:8px}
+.kzm-clock{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.kzm-clock>div{background:#ffffff16;border-radius:12px;padding:10px 3px;text-align:center;min-width:0}
+.kzm-clock strong{display:block;font-size:clamp(23px,7vw,34px);line-height:1;font-weight:950;letter-spacing:-1px;font-variant-numeric:tabular-nums}.kzm-clock small{font-size:10px;color:#d9c6e0}
+.kzm-clock>div:last-child strong{color:#00ff85}.kzm-round-hero[data-status="open"] .countdown-value{position:absolute;clip:rect(0,0,0,0);width:1px;height:1px;overflow:hidden}
+.kzm-round-hero:not([data-status="open"]) .kzm-clock{display:none}.kzm-round-hero .countdown-value{font-size:21px;font-weight:900;color:#fff}
+.kzm-round-hero .kzm-deadline{margin:11px 0 3px;color:#dfcbe5;font-size:11px}.kzm-round-hero #round-countdown-note{font-size:12px;color:#eadcf0;margin:7px 0 0}
+.kzm-pick-intro{font-size:13px;color:var(--muted);line-height:1.45;margin:4px 0 14px}
+#pick-form .team-picker-button{height:auto;min-height:48px;background:#00ff85!important;color:#210725!important;border:0!important;border-radius:13px;padding:12px 14px;box-shadow:none;font-size:14px;justify-content:space-between}
+#pick-form .team-picker-current{font-weight:950}.team-picker-arrow{font-size:24px;color:inherit;line-height:1}
+.kzm-team-sheet,.kzm-pick-confirm{position:fixed!important;inset:0!important;z-index:160;display:none!important;width:auto!important;max-width:none!important;height:auto!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;border-radius:0!important;overflow:hidden!important;background:transparent!important;align-items:flex-end;justify-content:center}
+.kzm-team-sheet.open,.kzm-pick-confirm.open{display:flex!important}
+.kzm-modal-backdrop{position:absolute!important;inset:0;width:100%;height:100%;border:0!important;border-radius:0!important;background:rgba(20,0,24,.66)!important;cursor:default}
+.kzm-sheet-inner{position:relative;background:var(--paper);width:min(640px,100%);height:min(88dvh,780px);display:flex;flex-direction:column;border-radius:25px 25px 0 0;overflow:hidden;box-shadow:0 -10px 40px #18001a33;animation:kzmSheet .24s cubic-bezier(.2,.8,.2,1) both}
+.kzm-sheet-handle{height:5px;width:44px;background:var(--muted);opacity:.45;margin:10px auto 0;border-radius:9px;flex-shrink:0}
+.kzm-sheet-head{padding:12px 17px 14px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line)}
+.kzm-sheet-head h2{font-size:18px!important;color:var(--ink)!important;margin:0 0 5px!important}.kzm-sheet-head p{font-size:12px;color:var(--muted);line-height:1.4;margin:0}
+.kzm-close{border:0;border-radius:50%;background:var(--white);color:var(--ink);width:37px;height:37px;flex:none;font-size:25px;font-weight:600;display:grid;place-items:center;padding:0}
+.kzm-match-options{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:12px 14px calc(18px + env(safe-area-inset-bottom,0px))}
+.kzm-match-option{background:var(--white);border:1px solid var(--line);padding:11px;border-radius:16px;margin-bottom:9px}
+.kzm-match-time{font-size:10px;color:var(--muted);font-weight:750;margin:0 0 8px;text-align:center}
+.kzm-match-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.kzm-team-choice{display:grid!important;grid-template-columns:1fr auto;grid-template-rows:48px auto auto;gap:4px!important;align-items:center!important;text-align:left!important;min-width:0;padding:10px 8px!important;border-radius:13px!important;border:1px solid var(--line)!important;background:var(--paper)!important;color:var(--ink)!important}
+.kzm-team-choice:disabled{opacity:.42;cursor:not-allowed}.kzm-team-choice.selected{border-color:#00d26e!important;box-shadow:0 0 0 1px #00d26e!important}.kzm-team-choice strong{grid-column:1/-1;font-size:12px;line-height:1.2;overflow-wrap:anywhere;font-weight:850}.kzm-team-choice small{grid-column:1/-1;font-size:10px;color:var(--muted);line-height:1.25}
+.kzm-choice-logo{height:48px;display:flex;align-items:center;justify-content:flex-start;background:none!important;border:0!important;padding:0!important}.club-badge.kzm-choice-crest{width:45px;height:45px;margin:0}
+.kzm-choice-points{font-size:25px;color:inherit;font-weight:950;letter-spacing:-.7px}
+.kzm-pick-confirm{align-items:center!important;padding:16px!important;z-index:170}
+.kzm-confirm-inner{position:relative;width:min(340px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;background:var(--white);border-radius:24px;box-shadow:0 20px 60px #19001e45;animation:kzmConfirm .22s ease-out}
+.kzm-confirm-head{padding:23px 15px 20px;background:#37003c;color:white;text-align:center}.kzm-confirm-head>span{font-size:10px;color:#00ff85;letter-spacing:1.5px;font-weight:900}
+#kzm-confirm-logo{margin:16px auto 10px;width:88px;height:88px;display:grid;place-items:center;background:transparent}
+.club-badge.kzm-confirm-crest{width:84px;height:84px;margin:0}.kzm-confirm-head h2{font-size:25px!important;color:white!important;margin:9px 0 6px!important}.kzm-confirm-head p{font-size:12px;color:#d9c6e0;line-height:1.4;margin:0}
+.kzm-confirm-body{padding:17px}.kzm-confirm-points{display:flex;justify-content:space-between;align-items:center;background:var(--paper);padding:12px;border-radius:12px;gap:8px}.kzm-confirm-points span{color:var(--muted);font-size:12px}.kzm-confirm-points strong{font-size:28px;color:var(--ink);font-weight:950;font-variant-numeric:tabular-nums}
+.kzm-double-line{display:flex!important;justify-content:space-between!important;background:transparent!important;padding:8px 0!important;margin:9px 0!important;min-height:54px;color:var(--ink)!important;letter-spacing:0!important;text-transform:none!important}
+.kzm-double-line strong{font-size:13px;letter-spacing:.2px}.kzm-double-line small{display:block;font-size:10px;color:var(--muted);font-weight:500;line-height:1.3;margin-top:4px}
+.kzm-double-line input[type="checkbox"]{appearance:none;display:block;width:45px!important;height:27px!important;margin:0!important;flex:0 0 45px;border:0!important;border-radius:20px;background:#b9adbF!important;position:relative;cursor:pointer;padding:0!important;transition:background .16s}
+.kzm-double-line input[type="checkbox"]:before{content:"";position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:#fff;transition:transform .16s;box-shadow:0 1px 4px #0002}
+.kzm-double-line input[type="checkbox"]:checked{background:#e90052!important}.kzm-double-line input[type="checkbox"]:checked:before{transform:translateX(18px)}.kzm-double-line input[type="checkbox"]:disabled{opacity:.4;cursor:not-allowed}
+.kzm-back-choice{display:block;border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:650;text-align:center;width:100%;padding:14px 4px 0}
+.kzm-confirm-body .primary{min-height:46px;color:#210725!important;background:#00ff85!important;border:0}
+body:has(.kzm-team-sheet.open,.kzm-pick-confirm.open){overflow:hidden}
+.toast{z-index:220;max-width:calc(100vw - 24px);width:max-content;text-align:center}
+.kzm-confetti{position:fixed;left:50%;top:46%;width:0;height:0;z-index:230;pointer-events:none}.kzm-confetti i{display:block;position:absolute;width:7px;height:10px;border-radius:2px;animation:kzmConfetti .9s ease-out forwards}
+@keyframes kzmConfetti{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(330deg)}}
+@keyframes kzmAccent{to{background-position:200% center}}
+@keyframes kzmSheet{from{transform:translateY(25px);opacity:.4}to{transform:translateY(0);opacity:1}}
+@keyframes kzmConfirm{from{transform:scale(.94);opacity:.3}to{transform:scale(1);opacity:1}}
+@keyframes kzmAppear{from{opacity:.7}to{opacity:1}}
+/* Keep the crest's own vector shape: no tiles, circles, backing plates or tinted borders. */
+.club-badge,.team-pill .club-badge,.pick-match-club .club-badge,.dashboard-pick .club-badge,.kzm-choice-logo .club-badge{background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;box-shadow:none!important;object-fit:contain;filter:none}
+.pick-match-club,.pick-match-club.is-selected,.selected-match-team .crest,.club-crest{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+.pick-match-club .club-badge.pick-match-crest{width:58px;height:58px}.team-pill{background:transparent!important;border:0!important;color:var(--ink)!important;padding:0!important;border-radius:0!important;gap:5px}.team-pill .club-badge{margin-right:3px}
+.kzm-podium-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:7px;padding-top:5px}.kzm-podium-place{min-width:0;background:#37003c;border-radius:13px 13px 7px 7px;color:#fff;padding:11px 6px;text-align:center;min-height:93px;display:flex;flex-direction:column;justify-content:flex-end;gap:5px}
+.kzm-podium-place.first{background:#00ff85;color:#210725;min-height:117px}.kzm-podium-place span{font-size:10px;font-weight:700;opacity:.8}.kzm-podium-place strong{font-size:12px;overflow-wrap:anywhere;line-height:1.2}.kzm-podium-place b{font-size:25px;line-height:1;letter-spacing:-1px}.kzm-podium-place b small{font-size:9px;letter-spacing:0}
+.kzm-ranking-note{display:flex;align-items:flex-start;flex-wrap:wrap;gap:7px;margin-bottom:9px}.kzm-ranking-note p{flex:1;min-width:150px;margin:0}.kzm-ranking-note button{flex:none;font-size:10px;padding:6px 9px;min-height:30px}
+#login{background:#37003c!important;padding:18px 12px}.login-card{background:#37003c!important;color:#fff!important;box-shadow:none;max-width:380px;padding:20px 16px}.login-card h1{color:#fff!important;letter-spacing:-1px;font-size:33px;line-height:1}.login-card label{color:#e5d6e8!important}.login-card .subtitle,.login-card .fine{color:#d9c6e0}.login-card input,.login-card select{background:#ffffff12!important;color:#fff!important;border-color:#ffffff35!important;min-height:43px}.login-card input::placeholder{color:#cdbbd1!important}.login-card select option{background:#37003c;color:#fff}.login-card .brand-mark{background:white!important}.login-card .login-divider span{background:#37003c;color:#d9c6e0}.login-card .primary{background:#00ff85!important;color:#210725!important}.login-card .secondary,.login-card .login-cancel{border:1px solid #d9c6e0!important;background:transparent!important;color:#fff!important}.pin-keypad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0 0 13px}.pin-keypad button{border:1px solid #ffffff14;border-radius:13px;background:#ffffff16;color:white;min-height:49px;font-size:21px;font-weight:800;transition:background .12s}.pin-keypad button:active{background:#ffffff35}
+@media(min-width:721px){.kzm-round-navigation{max-width:650px}.kzm-team-sheet{align-items:center}.kzm-sheet-inner{border-radius:25px;height:min(82dvh,730px)}}
+@media(max-width:720px){
+ html{scrollbar-gutter:auto}.topbar{height:68px;padding:0 13px;gap:9px}.top-title{font-size:16px}.top-title small{font-size:10px}.top-kzm-mark{width:36px;height:36px}.content{padding:13px 12px calc(94px + env(safe-area-inset-bottom,0px))}.card{padding:14px;border-radius:18px;margin-bottom:11px}.grid{gap:0}
+ .mobile-bottom-nav{background:#37003c!important;border:0!important;backdrop-filter:none!important;box-shadow:0 -2px 12px #37003c1f!important}
+ .mobile-bottom-nav button{color:#d9c6e0!important;background:transparent!important;font-size:10px;font-weight:750}
+ .mobile-bottom-nav button.active{color:#fff!important}.mobile-bottom-nav button.active svg{stroke:#37003c!important;background:#00ff85;border-radius:10px;width:40px;height:28px;padding:4px 10px}.mobile-bottom-nav button:not(.active) svg{width:24px;height:28px;padding:2px}
+ .kzm-metric{min-height:100px!important;border-radius:16px!important;padding:13px!important;gap:5px!important}.kzm-metric .dashboard-label{font-size:11px}.kzm-metric .dashboard-value{font-size:30px;line-height:1.1;font-weight:950;color:var(--ink)}.kzm-metric .dashboard-caption{font-size:10px;color:var(--muted)}.dashboard-mini-ranking{padding:13px!important;border-radius:17px!important}
+ .dashboard-mini-ranking .mini-ranking-row.is-me{border-left:3px solid #00d26e}
+ .kzm-round-hero .countdown-title{font-size:12px}.kzm-round-hero{margin-bottom:11px!important}.kzm-clock>div{padding:10px 2px}.kzm-clock strong{font-size:28px}
+ .ranking-table-wrap{overflow-x:auto!important}.ranking-table .ranking-col-place{width:67px}.ranking-table .ranking-col-points{width:56px}.ranking-table .ranking-col-player{width:auto}.ranking-table .pos{min-width:24px;width:24px;height:27px}.ranking-table .place-change{min-width:19px;padding:2px;font-size:12px}
+ .fixture .score{min-width:44px;padding:5px 3px}.club-badge.fixture-badge{width:23px;height:23px;margin:0 4px}
+ .toast{bottom:calc(78px + env(safe-area-inset-bottom,0px))}.kzm-podium-place b{font-size:21px}.kzm-podium-place strong{font-size:11px}
+}
+@media(max-width:375px){.content{padding-left:9px;padding-right:9px}.kzm-clock strong{font-size:24px}.kzm-match-options{padding:9px}.kzm-team-choice{padding:8px 6px!important}.kzm-confirm-head{padding:18px 13px 15px}.kzm-confirm-body{padding:14px}.top-title{font-size:14px}.top-title small{font-size:9px}}
+@media(prefers-reduced-motion:reduce){.topbar:after,.kzm-enter .card,.kzm-sheet-inner,.kzm-confirm-inner,.kzm-confetti i{animation:none!important}.kzm-double-line input,.kzm-double-line input:before{transition:none!important}}
