@@ -638,3 +638,18 @@ body:has(.kzm-team-sheet.open,.kzm-pick-confirm.open){overflow:hidden}
 #nav.more-page :is(.cycle-grid,.round-grid) button.active{background:#37003c;color:white;border-color:#00ff85}
 #nav.more-page + main.content{display:none}
 @media(max-width:720px){#nav.more-page{padding:14px 12px calc(94px + env(safe-area-inset-bottom,0px));min-height:calc(100vh - 68px)}}
+
+/* Compact personal stats; preserve both columns on small screens. */
+.personal-stats-card .personal-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px}
+.personal-stats-card .personal-stat{border-radius:14px;padding:10px;min-width:0}
+.personal-stats-card .personal-stat h3{font-size:11px;line-height:1.25;margin:0 0 5px}
+.personal-stats-card .personal-stat-value{font-size:19px;line-height:1.2}
+.personal-stats-card .personal-stat p{font-size:10px;line-height:1.35;margin:5px 0 0}
+.personal-best-clubs{display:flex;flex-direction:column;gap:6px}
+.personal-best-club{display:flex;align-items:center;gap:8px;min-width:0}
+.personal-best-club .club-badge.personal-club-crest{width:32px;height:32px;object-fit:contain;flex:0 0 32px;margin:0;background:transparent!important}
+.personal-best-club strong{font-size:18px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.personal-best-club strong small{font-size:10px;font-weight:650;color:var(--muted)}
+.personal-club-fallback{font-size:11px;overflow-wrap:anywhere;min-width:0}
+.personal-stats-card .personal-stats-note{margin-top:8px;font-size:10px;line-height:1.4}
+@media(min-width:900px){.personal-stats-card .personal-stat-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}

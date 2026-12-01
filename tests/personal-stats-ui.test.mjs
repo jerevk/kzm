@@ -25,7 +25,7 @@ function setup(scope='all'){
  ]}};
  const ui=runInNewContext(functions+';({renderMine,renderPersonalStats,rankMovementBadge});',{
   state,calculatePersonalStats,$:selector=>selector==='#main'?main:null,
-  teamColor:()=>'#37003c',clubBadge:()=>''
+  teamColor:()=>'#37003c',clubBadge:(name,cls)=>['Arsenal','Chelsea','Bournemouth'].includes(name)?'<img class="'+cls+'" src="/test-'+name+'.png" alt="">':''
  });
  return {main,state,...ui};
 }
@@ -80,8 +80,10 @@ test('Tied best rounds and clubs remain visible with per-round and per-club tota
  ]});
  assert.match(card(x.main.innerHTML,'Najbolja kola'),/>Kola 3, 4</);
  assert.match(card(x.main.innerHTML,'Najbolja kola'),/6 bodova po kolu/);
- assert.match(card(x.main.innerHTML,'Klubovi s najviše bodova'),/>Arsenal, Bournemouth, Chelsea</);
- assert.match(card(x.main.innerHTML,'Klubovi s najviše bodova'),/6 bodova po klubu/);
+ assert.match(card(x.main.innerHTML,'Klubovi s najviše bodova'),/test-Arsenal\.png/);
+ assert.match(card(x.main.innerHTML,'Klubovi s najviše bodova'),/test-Bournemouth\.png/);
+ assert.match(card(x.main.innerHTML,'Klubovi s najviše bodova'),/test-Chelsea\.png/);
+ assert.equal((card(x.main.innerHTML,'Klubovi s najviše bodova').match(/<strong>6 <small>bod\.<\/small><\/strong>/g)||[]).length,3);
 });
 
 test('Club names are escaped in both statistics and rendered history',()=>{
@@ -90,7 +92,7 @@ test('Club names are escaped in both statistics and rendered history',()=>{
  assert.doesNotMatch(x.main.innerHTML,/<img src=x/);
  const escaped='&lt;img src=x onerror=alert(1)&gt; &amp; &quot;Club&quot;';
  assert(card(x.main.innerHTML,'Klub s najviše bodova').includes(escaped));
- assert.equal(x.main.innerHTML.split(escaped).length-1,2);
+ assert.equal(x.main.innerHTML.split(escaped).length-1,4);
 });
 
 test('Ranking movement labels distinguish up, down, unchanged and unavailable comparisons',()=>{
