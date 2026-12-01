@@ -166,8 +166,9 @@ async function bootstrap(env,u){
  const clock=now(),fixtureStates=new Map(result[4].results.map(f=>[Number(f.round_no),f]));
  const rounds=result[0].results.map(r=>{const f=fixtureStates.get(Number(r.number));return {...r,locked:r.deadline===null||r.deadline<=clock,finished:!!(f&&Number(f.total)>=10&&Number(f.finished)===Number(f.total)),live:!!Number(f?.live||0),started:!!(f?.first_kickoff!=null&&Number(f.first_kickoff)<=clock)};});
  const currentRound=rounds.find(r=>r.deadline!==null&&!r.locked)?.number||rounds.find(r=>r.deadline===null)?.number||38;
- const unfinished=rounds.filter(r=>!r.finished&&(r.live||r.started)&&r.deadline!==null&&r.locked);
- const activeRound=unfinished.filter(r=>r.live).at(-1)?.number||unfinished.at(-1)?.number||currentRound;
+ // Keep an unfinished round active even between matches.
+ const unfinished=rounds.filter(r=>!r.finished&&(r.live||r.started));
+ const activeRound=unfinished[0]?.number||rounds.find(r=>!r.finished&&r.number>=currentRound)?.number||currentRound;
  const currentCycle=cycleFor(currentRound)||4;
  const bottom=await sharedRanking(env,String(currentCycle));
  const rows=bottom.rows,hasScored=!!bottom.comparison,minPoints=rows.length?Math.min(...rows.map(x=>x.points)):null,mine=rows.find(x=>x.id===u.id);
@@ -201,7 +202,8 @@ async function roundData(env,u,n,includeMini=true){
  const miniStandings=cycleStandings.map(p=>({id:p.id,name:p.name,place:p.place,points:Number(p.points||0),mine:p.id===u.id}));
  const liveMinutes=new Map(data[6].results.map(x=>[x.key.slice('live-minute:'.length),Number(x.value)]));
  const fixtures=data[0].results.map(f=>({...f,live_minute:liveMinutes.get(String(f.id))??null}));
- return {ok:true,round:{...r,locked,revealed},fixtures,players,available:locked?[]:data[3].results,doubleAvailable:!locked&&data[4].results[0].count===0,myPick:pmap.get(u.id)||null,overview,miniStandings,serverTime:now()};
+ const finished=fixtures.length>=10&&fixtures.every(f=>['FINISHED','AWARDED'].includes(f.status)&&f.home_score!=null&&f.away_score!=null);
+ return {ok:true,round:{...r,locked,revealed,finished},fixtures,players,available:locked?[]:data[3].results,doubleAvailable:!locked&&data[4].results[0].count===0,myPick:pmap.get(u.id)||null,overview,miniStandings,serverTime:now()};
 }
 async function calculateRanking(env,scope){
  const c=scopeRange(scope);

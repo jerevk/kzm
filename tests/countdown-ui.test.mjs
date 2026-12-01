@@ -152,3 +152,31 @@ test('An unset deadline shows its explanatory state without a countdown interval
  assert.equal(countdownTimers(x).length,0);
  assert.deepEqual(paths(x),[]);
 });
+
+test('The home screen moves to the next active round only on confirmed final match completion',async()=>{
+ const x=setup(round({round:{number:1,deadline:epoch-100,locked:true,finished:false}}));
+ x.state.boot={activeRound:1,currentRound:2,rounds:[{number:1,cycle:1,finished:false},{number:2,cycle:1,finished:false}]};
+ x.state.cycle=1;
+ const first=x.liveRefreshTick(true);
+ await x.respond(0,round({round:{number:1,deadline:epoch-100,locked:true,finished:false}}));
+ await first;
+ assert.deepEqual(paths(x),['/round/1']);
+ const second=x.liveRefreshTick(true);
+ await x.respond(1,round({round:{number:1,deadline:epoch-100,locked:true,finished:true}}));
+ assert.deepEqual(paths(x),['/round/1','/round/1','/bootstrap']);
+ await x.respond(2,{activeRound:2,currentRound:2,rounds:[{number:1,cycle:1,finished:true},{number:2,cycle:1,finished:false}]});
+ assert.deepEqual(paths(x),['/round/1','/round/1','/bootstrap','/round/2']);
+ await x.respond(3,round({round:{number:2,deadline:epoch+100,locked:false,finished:false}}));
+ await second;
+ assert.equal(x.state.round,2);
+ assert.equal(x.state.roundData.round.number,2);
+});
+test('Viewing an older finished round never automatically changes the chosen round',async()=>{
+ const x=setup(round({round:{number:1,deadline:epoch-100,locked:true,finished:true}}));
+ x.state.boot={activeRound:2,currentRound:2,rounds:[{number:1,cycle:1,finished:true},{number:2,cycle:1,finished:false}]};
+ const pending=x.liveRefreshTick(true);
+ await x.respond(0,round({round:{number:1,deadline:epoch-100,locked:true,finished:true}}));
+ await pending;
+ assert.deepEqual(paths(x),['/round/1?mini=0']);
+ assert.equal(x.state.round,1);
+});

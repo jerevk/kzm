@@ -67,7 +67,7 @@ function currentRoute(){return {view:state.view,selectedSeason:state.selectedSea
 function normalizeRoute(value){
  const route=value&&typeof value==='object'?value:{},boot=state.boot;
  const season=Number(boot?.season||2026),rounds=boot?.rounds||[],cycles=boot?.cycles||[];
- const round=rounds.some(r=>Number(r.number)===Number(route.round))?Number(route.round):Number(boot?.currentRound||1);
+ const round=rounds.some(r=>Number(r.number)===Number(route.round))?Number(route.round):Number(boot?.activeRound??boot?.currentRound??1);
  const cycle=cycles.some(c=>Number(c.id)===Number(route.cycle))?Number(route.cycle):Number(rounds.find(r=>Number(r.number)===round)?.cycle||1);
  const scopes=['all','1','2','3','4'];
  let selectedSeason=[season,season-1].includes(Number(route.selectedSeason))?Number(route.selectedSeason):season;
@@ -152,9 +152,9 @@ function setMenu(open){const panel=$('#nav');panel.classList.remove('open');cons
 function roundStatus(r){
  if(r.finished)return 'closed';
  if(Number(r.number)===Number(state.boot.activeRound??state.boot.currentRound))return 'current';
- return r.locked&&r.deadline!==null?'closed':'open';
+ return 'open';
 }
-function roundStatusLabel(r){return {closed:'Zatvoreno',current:'Aktualno kolo',open:'Buduće kolo'}[roundStatus(r)];}
+function roundStatusLabel(r){return {closed:'Završeno kolo',current:'Aktualno kolo',open:'Buduće kolo'}[roundStatus(r)];}
 async function goHome(){
  if(!state.boot||state.busy)return;
  try{const b=await api('/bootstrap');if(!state.boot)return;state.boot=b;state.selectedSeason=Number(b.season);state.round=b.activeRound??b.currentRound;state.cycle=b.rounds.find(r=>Number(r.number)===Number(state.round))?.cycle||1;state.editingPick=null;await load('round');}catch(e){toast(e.message);}
@@ -186,7 +186,9 @@ async function enter(restoreHistory=true){
  state.boot=await api('/bootstrap');state.selectedSeason=Number(state.boot.season);state.view='round';
  state.round=state.boot.activeRound??state.boot.currentRound;state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;
  state.scope=String(state.cycle);state.archiveScope='all';state.editingPick=null;
- Object.assign(state,navigation.start(currentRoute(),{restore:restoreHistory}));
+ // Reopening the round screen follows the active football round, not an old selection.
+ const savedView=window.history.state?.kzmNavigation?.route?.view;
+ Object.assign(state,navigation.start(currentRoute(),{restore:restoreHistory&&savedView!=='round'}));
  $('#drawer-user').textContent=state.boot.user.name;
  $('#loading').hidden=true;$('#login').hidden=true;$('#app').hidden=false;
  await load(state.view,false,'skip');
@@ -206,7 +208,25 @@ async function load(view=state.view,silent=false,historyMode='push'){
   if(view==='more'){$('#main').innerHTML='';}
   if(view==='rules'){renderRules();}
   if(view==='archive'){data=await api('/archive?season='+state.selectedSeason+'&scope='+state.archiveScope);if(seq!==state.sequence)return;renderArchive(data);}
-  if(view==='round'){data=await api('/round/'+state.round+(Number(state.round)===Number(state.boot.activeRound??state.boot.currentRound??state.round)?'':'?mini=0'));if(seq!==state.sequence||(silent&&!data.round.locked&&(state.busy||pickFormHasUnsavedChanges()))||refreshSnapshot(view,data,silent))return;state.dashboard=data.overview||null;state.roundData=data;rememberRoundClock(data);renderRound(data,silent);}
+   if(view==='round'){
+    data=await api('/round/'+state.round+(Number(state.round)===Number(state.boot.activeRound??state.boot.currentRound??state.round)?'':'?mini=0'));
+    if(seq!==state.sequence||(silent&&!data.round.locked&&(state.busy||pickFormHasUnsavedChanges())))return;
+    // Reuse existing fixture data. Bootstrap is refreshed only on completion.
+    if(silent&&data.round.finished&&Number(data.round.number)===Number(state.boot.activeRound??state.boot.currentRound)&&state.boot.rounds?.some(r=>Number(r.number)===Number(data.round.number)&&!r.finished)){
+     let nextBoot=null;try{nextBoot=await api('/bootstrap');}catch{/* retry on next refresh */}
+     if(seq!==state.sequence)return;
+     if(nextBoot){
+      state.boot=nextBoot;
+      const nextRound=nextBoot.activeRound??nextBoot.currentRound;
+      if(Number(nextRound)!==Number(state.round)){
+       state.round=Number(nextRound);state.cycle=nextBoot.rounds.find(r=>Number(r.number)===state.round)?.cycle||state.cycle;state.editingPick=null;
+       return load('round');
+      }
+     }
+    }
+    if(refreshSnapshot(view,data,silent))return;
+    state.dashboard=data.overview||null;state.roundData=data;rememberRoundClock(data);renderRound(data,silent);
+   }
   if(view==='results'){data=await api('/results?scope='+state.scope);if(seq!==state.sequence||refreshSnapshot(view,data,silent))return;renderResults(data,silent);}
   if(view==='mine'){data=await api('/mine');if(seq!==state.sequence||refreshSnapshot(view,data,silent))return;renderMine(data);}
   if(view==='stats'){data=await api('/stats?scope='+state.scope);if(seq!==state.sequence||refreshSnapshot(view,data,silent))return;renderStats(data);}

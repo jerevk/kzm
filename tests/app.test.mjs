@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-mobile-viewport1'));
+ assert(html.includes('/app.js?v=20261201-active-round1'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-mobile-viewport1'));
+ assert(html.includes('app.js?v=20261201-active-round1'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -805,7 +805,13 @@ check('Home round follows ongoing football rather than the next pick deadline',a
   for(let i=1;i<=9;i++)q.run('extra'+i,'t'+(i*2+1),'t'+(i*2+2));
   let b=(await x.call('/bootstrap',{cookie:x.userCookie})).data;assert.equal(b.currentRound,2);assert.equal(b.activeRound,1);assert.equal(b.rounds[0].locked,true);assert.equal(b.rounds[0].finished,false);
   assert.equal((await x.call('/pick',{cookie:x.userCookie,body:{round:1,teamId:'t1',double:false}})).status,423);
-  db.exec("UPDATE fixtures SET status='FINISHED',home_score=1,away_score=0 WHERE round_no=1");
+   db.exec("UPDATE fixtures SET status='TIMED',kickoff=unixepoch()+86400,home_score=NULL,away_score=NULL WHERE id='f1'");
+   b=(await x.call('/bootstrap',{cookie:x.userCookie})).data;assert.equal(b.activeRound,1);assert.equal(b.rounds[0].finished,false);
+   assert.equal((await x.call('/round/1',{cookie:x.userCookie})).data.round.finished,false);
+   db.exec("UPDATE fixtures SET status='POSTPONED' WHERE id='f1'; INSERT INTO fixtures(id,round_no,home_id,away_id,kickoff,status) VALUES('nextlive',2,'t1','t2',unixepoch()-60,'IN_PLAY')");
+   b=(await x.call('/bootstrap',{cookie:x.userCookie})).data;assert.equal(b.activeRound,1);
+   db.exec("UPDATE fixtures SET status='FINISHED',home_score=1,away_score=0 WHERE round_no=1");
+   assert.equal((await x.call('/round/1',{cookie:x.userCookie})).data.round.finished,true);
   b=(await x.call('/bootstrap',{cookie:x.userCookie})).data;assert.equal(b.activeRound,2);assert.equal(b.rounds[0].finished,true);
  }finally{x.env.DB.close();}
 });
