@@ -149,15 +149,25 @@ async function loadLoginPlayers(){
 }
 function showLogin(){state.boot=null;state.sequence++;stopRoundCountdown();roundCountdownContext=null;navigation.stop();rememberAdminPanels(null);closeNavigationOverlays();$('#loading').hidden=true;$('#app').hidden=true;$('#login').hidden=false;$('#login-form').elements.password.value='';if($('#login-search'))$('#login-search').value='';const rf=$('#registration-form');if(rf){rf.hidden=true;rf.reset();}const re=$('#registration-error');if(re)re.textContent='';loadLoginPlayers();}
 function setMenu(open){const panel=$('#nav');panel.classList.remove('open');const v=$('#veil');v.hidden=true;v.classList.remove('open');if(open&&state.boot&&state.view!=='more')load('more');}
+function roundStatus(r){
+ if(r.finished)return 'closed';
+ if(Number(r.number)===Number(state.boot.activeRound??state.boot.currentRound))return 'current';
+ return r.locked&&r.deadline!==null?'closed':'open';
+}
+function roundStatusLabel(r){return {closed:'Zatvoreno',current:'Aktualno kolo',open:'Buduće kolo'}[roundStatus(r)];}
+async function goHome(){
+ if(!state.boot||state.busy)return;
+ try{const b=await api('/bootstrap');if(!state.boot)return;state.boot=b;state.selectedSeason=Number(b.season);state.round=b.activeRound??b.currentRound;state.cycle=b.rounds.find(r=>Number(r.number)===Number(state.round))?.cycle||1;state.editingPick=null;await load('round');}catch(e){toast(e.message);}
+}
 function nav(){
  const archived=Number(state.selectedSeason)!==Number(state.boot.season);
  const seasonSelect=$('#season-select');if(seasonSelect)seasonSelect.value=String(state.selectedSeason);
  const currentNav=$('#current-season-nav');if(currentNav)currentNav.hidden=archived;
  document.querySelectorAll('[data-view]').forEach(b=>{b.hidden=archived&&!['archive','rules'].includes(b.dataset.view);});
- const roundNow=state.boot.currentRound;
+
  const topLabel=$('#top-season-label');if(topLabel)topLabel.textContent='Premier League '+state.selectedSeason+'/'+String(Number(state.selectedSeason)+1).slice(-2)+(archived?' · Arhiva':' · '+state.cycle+'. krug');
  $('#cycles').innerHTML=state.boot.cycles.map(c=>`<button data-cycle="${c.id}" class="${state.cycle===c.id?'active':''}">${c.id}. krug<small>Kola ${c.from}-${c.to}</small></button>`).join('');
- $('#rounds').innerHTML=state.boot.rounds.filter(r=>r.cycle===state.cycle).map(r=>`<button title="${r.locked?'Zakljucano':'Otvoreno'}" data-round="${r.number}" class="${state.round===r.number?'active':''}"><span class="round-status ${r.number===roundNow?'current':r.locked?'closed':'open'}"></span><span>${r.number}</span></button>`).join('');
+ $('#rounds').innerHTML=state.boot.rounds.filter(r=>r.cycle===state.cycle).map(r=>`<button title="${roundStatusLabel(r)}" data-round="${r.number}" class="${state.round===r.number?'active':''}"><span class="round-status ${roundStatus(r)}"></span><span>${r.number}</span></button>`).join('');
  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===state.view));
  document.querySelectorAll('[data-mobile-tab]').forEach(b=>{const tab=b.dataset.mobileTab,selected=tab==='more'?state.view==='more':tab==='round'?state.view==='round':tab===state.view;b.classList.toggle('active',selected);if(selected)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
  const admin=!!state.boot.user.admin;$('#admin-nav').hidden=!admin;$('#admin-section').hidden=!admin;
@@ -177,7 +187,7 @@ const togglePush=()=>pushManager.toggle();
 const pushLogout=()=>pushManager.logout();
 async function enter(restoreHistory=true){
  state.boot=await api('/bootstrap');state.selectedSeason=Number(state.boot.season);state.view='round';
- state.round=state.boot.currentRound;state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;
+ state.round=state.boot.activeRound??state.boot.currentRound;state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;
  state.scope=String(state.cycle);state.archiveScope='all';state.editingPick=null;
  Object.assign(state,navigation.start(currentRoute(),{restore:restoreHistory}));
  $('#user-name').textContent=state.boot.user.name;$('#drawer-user').textContent=state.boot.user.name;
@@ -365,12 +375,12 @@ function miniStandingsHtml(d){
  return `<div class="dashboard-tile dashboard-mini-ranking"><div class="mini-ranking-header"><span class="dashboard-label">Mini tablica · ${Number(d.round.cycle)}. krug</span><span class="mini-ranking-hint">Tvoje susjedstvo</span></div><div class="mini-ranking-list">${rows||'<span class="dashboard-caption">Nema poretka.</span>'}</div></div>`;
 }
 function mobileRoundDashboard(d){
- if(Number(d?.round?.number)!==Number(state.boot?.currentRound))return '';
+ if(Number(d?.round?.number)!==Number(state.boot?.activeRound??state.boot?.currentRound))return '';
  return '<section class="mobile-dashboard" aria-label="Tvoje susjedstvo"><div class="dashboard-tiles">'+miniStandingsHtml(d)+'</div></section>';
 }
 function roundNavigationHtml(d){
  const cycles=state.boot.cycles||[],rounds=(state.boot.rounds||[]).filter(r=>Number(r.cycle)===Number(d.round.cycle));
- return `<div class="kzm-round-navigation"><div class="kzm-cycle-tabs" aria-label="Krugovi">${cycles.map(c=>`<button type="button" data-cycle="${Number(c.id)}" class="${Number(c.id)===Number(d.round.cycle)?'active':''}">${Number(c.id)}. krug</button>`).join('')}</div><div class="kzm-round-chips" aria-label="Kola u krugu">${rounds.map(r=>`<button type="button" data-round="${Number(r.number)}" class="${Number(r.number)===Number(d.round.number)?'active':''}" aria-pressed="${Number(r.number)===Number(d.round.number)}"><small>KOLO</small><strong>${Number(r.number)}</strong><i class="${r.locked?'closed':'open'}"></i></button>`).join('')}</div></div>`;
+ return `<div class="kzm-round-navigation"><div class="kzm-cycle-tabs" aria-label="Krugovi">${cycles.map(c=>`<button type="button" data-cycle="${Number(c.id)}" class="${Number(c.id)===Number(d.round.cycle)?'active':''}">${Number(c.id)}. krug</button>`).join('')}</div><div class="kzm-round-chips" aria-label="Kola u krugu">${rounds.map(r=>`<button type="button" data-round="${Number(r.number)}" class="${Number(r.number)===Number(d.round.number)?'active':''}" aria-pressed="${Number(r.number)===Number(d.round.number)}"><small>KOLO</small><strong>${Number(r.number)}</strong><i class="${roundStatus(r)}" title="${roundStatusLabel(r)}"></i></button>`).join('')}</div></div>`;
 }
 function pickEditorHtml(d,p,disabled){
  const current=p?.team_id||'',currentTeam=d.available.find(t=>String(t.id)===String(current))||teamById(current);
@@ -771,7 +781,7 @@ document.addEventListener('click',async e=>{
   menu.classList.remove('open');updatePickConfirmation();$('#pick-confirm')?.classList.add('open');return;
  }
  const a=b.dataset.action;
- if(b.dataset.mobileTab){const tab=b.dataset.mobileTab;if(tab==='more'){await load('more');return;}if(tab==='round'){state.selectedSeason=Number(state.boot.season);state.round=state.boot.currentRound;state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;await load('round');return;}if(tab==='results'){state.selectedSeason=Number(state.boot.season);state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('results');return;}if(tab==='mine'){state.selectedSeason=Number(state.boot.season);state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('mine');return;}}
+ if(b.dataset.mobileTab){const tab=b.dataset.mobileTab;if(tab==='more'){await load('more');return;}if(tab==='round'){await goHome();return;}if(tab==='results'){state.selectedSeason=Number(state.boot.season);state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('results');return;}if(tab==='mine'){state.selectedSeason=Number(state.boot.season);state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('mine');return;}}
  if(a==='back'){navigation.back();return;}
  if(a==='show-registration'){const f=$('#registration-form');if(f&&!b.disabled){f.hidden=false;f.elements.name.focus();}return;}
  if(a==='cancel-registration'){const f=$('#registration-form');if(f){f.reset();f.hidden=true;}const x=$('#registration-error');if(x)x.textContent='';return;}
@@ -783,7 +793,7 @@ document.addEventListener('click',async e=>{
  if(a==='cancel-pick-edit'){state.editingPick=null;renderRound(state.roundData);return;}
  if(a==='logout'){pushLogout();b.disabled=true;try{await api('/logout',{});setMenu(false);showLogin();}catch(e){toast('Odjava nije uspjela: '+e.message);}finally{b.disabled=false;}return;}
  if(a==='push'){await mutation(b,async()=>{await togglePush();});return;}
- if(a==='home'){state.selectedSeason=Number(state.boot.season);state.round=state.boot.currentRound;state.cycle=state.boot.rounds.find(r=>r.number===state.round)?.cycle||1;await load('round');return;}
+ if(a==='home'){await goHome();return;}
  if(a==='refresh'){await load();return;}
  if(a==='close-dialog'){$('#password-dialog').close();return;}
  if(a==='reset-fixture'){$('#fixture-form').reset();$('#fixture-form').elements.id.value='';$('#fixture-form-title').textContent='Nova utakmica';return;}

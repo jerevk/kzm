@@ -136,10 +136,14 @@ async function bootstrap(env,u){
   stmt(env,'SELECT number,cycle,deadline FROM rounds ORDER BY number'),
   stmt(env,'SELECT id,name,base,color,api_id FROM teams ORDER BY name'),
   stmt(env,'SELECT cycle,paid FROM payments WHERE player_id=?',u.id),
-  stmt(env,"SELECT key,value FROM meta WHERE key IN('picks_enabled','dataset_imported','last_sync','last_sync_error')")
+  stmt(env,"SELECT key,value FROM meta WHERE key IN('picks_enabled','dataset_imported','last_sync','last_sync_error')"),
+  stmt(env,"SELECT round_no,COUNT(*) AS total,SUM(CASE WHEN status IN('FINISHED','AWARDED') AND home_score IS NOT NULL AND away_score IS NOT NULL THEN 1 ELSE 0 END) AS finished,SUM(CASE WHEN status IN('IN_PLAY','PAUSED') THEN 1 ELSE 0 END) AS live,MIN(kickoff) AS first_kickoff FROM fixtures GROUP BY round_no")
  ]);
- const rounds=result[0].results.map(r=>({...r,locked:r.deadline===null||r.deadline<=now()}));
+ const clock=now(),fixtureStates=new Map(result[4].results.map(f=>[Number(f.round_no),f]));
+ const rounds=result[0].results.map(r=>{const f=fixtureStates.get(Number(r.number));return {...r,locked:r.deadline===null||r.deadline<=clock,finished:!!(f&&Number(f.total)>=10&&Number(f.finished)===Number(f.total)),live:!!Number(f?.live||0),started:!!(f?.first_kickoff!=null&&Number(f.first_kickoff)<=clock)};});
  const currentRound=rounds.find(r=>r.deadline!==null&&!r.locked)?.number||rounds.find(r=>r.deadline===null)?.number||38;
+ const unfinished=rounds.filter(r=>!r.finished&&(r.live||r.started)&&r.deadline!==null&&r.locked);
+ const activeRound=unfinished.filter(r=>r.live).at(-1)?.number||unfinished.at(-1)?.number||currentRound;
  const currentCycle=cycleFor(currentRound)||4,c=scopeRange(String(currentCycle));
  const bottom=await env.DB.batch([
   stmt(env,`SELECT p.id,p.name,COALESCE(SUM(s.points),0) AS points FROM players p LEFT JOIN pick_scores s ON s.player_id=p.id AND s.round_no BETWEEN ? AND ? WHERE p.active=1 GROUP BY p.id,p.name`,c.from,c.to),
@@ -147,7 +151,7 @@ async function bootstrap(env,u){
  ]);
  const rows=bottom[0].results.map(x=>({...x,points:Number(x.points||0)})),hasScored=Number(bottom[1].results?.[0]?.n||0)>0,minPoints=rows.length?Math.min(...rows.map(x=>x.points)):null,mine=rows.find(x=>x.id===u.id);
  const wakeUp={active:!!(hasScored&&mine&&mine.points===minPoints),message:'Magarac jedan probudi se!',cycle:currentCycle,points:mine?.points??null};
- return {ok:true,user:{id:u.id,name:u.name,admin:u.is_admin===1},season:Number(env.SEASON||2026),cycles:CYCLES,rounds,teams:result[1].results,payments:result[2].results,settings:Object.fromEntries(result[3].results.map(x=>[x.key,x.value])),currentRound,wakeUp,serverTime:now()};
+ return {ok:true,user:{id:u.id,name:u.name,admin:u.is_admin===1},season:Number(env.SEASON||2026),cycles:CYCLES,rounds,teams:result[1].results,payments:result[2].results,settings:Object.fromEntries(result[3].results.map(x=>[x.key,x.value])),currentRound,activeRound,wakeUp,serverTime:now()};
 }
 async function roundData(env,u,n){
  const r=await first(env,'SELECT * FROM rounds WHERE number=?',n);assert(r,'Kolo nije pronadjeno.',404);

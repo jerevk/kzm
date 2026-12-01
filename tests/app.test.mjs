@@ -486,14 +486,14 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  for(const tab of ['round','results','mine','more'])assert(html.includes('data-mobile-tab="'+tab+'"'));
  assert(app.includes("function mobileRoundDashboard(d)"));
  assert(app.includes('state.dashboard=data.overview||null'));
- assert(app.includes("if(Number(d?.round?.number)!==Number(state.boot?.currentRound))return ''"));
+ assert(app.includes("if(Number(d?.round?.number)!==Number(state.boot?.activeRound??state.boot?.currentRound))return ''"));
  assert(app.includes("dashboard-deadline"));
  assert(app.includes("if(tab==='more'){await load('more')"));
  assert(app.includes("state.scope=String(state.boot.rounds.find(r=>Number(r.number)===Number(state.boot.currentRound))?.cycle||1);await load('results')"));
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-compact-stats1'));
+ assert(html.includes('/app.js?v=20261201-active-round1'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-compact-stats1'));
+ assert(html.includes('app.js?v=20261201-active-round1'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -796,4 +796,16 @@ check('Ranking animation moves rows sequentially and restores authoritative orde
  const run=vm.runInNewContext(app.slice(start,end)+';animateRankingRows',{state:{view:'results'},$:()=>body,window:{matchMedia:()=>({matches:false})},setTimeout:f=>{waits.push(1);f();}});
  await run();assert.deepEqual(body.children,target);assert.deepEqual(moves,['A']);assert.equal(waits.length,1);
  await run();assert.deepEqual(body.children,target);assert.deepEqual(moves,['A','A']);
+});
+
+check('Home round follows ongoing football rather than the next pick deadline',async()=>{
+ const x=await fresh();try{
+  const db=x.env.DB.sqlite;db.exec("UPDATE rounds SET deadline=unixepoch()-3600 WHERE number=1; UPDATE fixtures SET kickoff=unixepoch()-1800,status='IN_PLAY' WHERE round_no=1;");
+  const q=db.prepare("INSERT INTO fixtures(id,round_no,home_id,away_id,kickoff,status,home_score,away_score) VALUES(?,1,?,?,unixepoch()-3600,'FINISHED',1,0)");
+  for(let i=1;i<=9;i++)q.run('extra'+i,'t'+(i*2+1),'t'+(i*2+2));
+  let b=(await x.call('/bootstrap',{cookie:x.userCookie})).data;assert.equal(b.currentRound,2);assert.equal(b.activeRound,1);assert.equal(b.rounds[0].locked,true);assert.equal(b.rounds[0].finished,false);
+  assert.equal((await x.call('/pick',{cookie:x.userCookie,body:{round:1,teamId:'t1',double:false}})).status,423);
+  db.exec("UPDATE fixtures SET status='FINISHED',home_score=1,away_score=0 WHERE round_no=1");
+  b=(await x.call('/bootstrap',{cookie:x.userCookie})).data;assert.equal(b.activeRound,2);assert.equal(b.rounds[0].finished,true);
+ }finally{x.env.DB.close();}
 });

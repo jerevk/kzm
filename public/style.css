@@ -653,3 +653,6 @@ body:has(.kzm-team-sheet.open,.kzm-pick-confirm.open){overflow:hidden}
 .personal-club-fallback{font-size:11px;overflow-wrap:anywhere;min-width:0}
 .personal-stats-card .personal-stats-note{margin-top:8px;font-size:10px;line-height:1.4}
 @media(min-width:900px){.personal-stats-card .personal-stat-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+/* Football round status dots. */
+.kzm-round-chips i.closed{background:#ff334f}.kzm-round-chips i.current{background:#ffd43b;box-shadow:0 0 6px #ffd43b80}.kzm-round-chips i.open{background:#00bb6b}.kzm-round-chips i{width:8px;height:8px}
