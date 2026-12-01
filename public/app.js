@@ -206,7 +206,7 @@ async function load(view=state.view,silent=false,historyMode='push'){
   if(view==='more'){$('#main').innerHTML='';}
   if(view==='rules'){renderRules();}
   if(view==='archive'){data=await api('/archive?season='+state.selectedSeason+'&scope='+state.archiveScope);if(seq!==state.sequence)return;renderArchive(data);}
-  if(view==='round'){data=await api('/round/'+state.round+(Number(state.round)===Number(state.boot.activeRound??state.boot.currentRound)?'':'?mini=0'));if(seq!==state.sequence||(silent&&!data.round.locked&&(state.busy||pickFormHasUnsavedChanges()))||refreshSnapshot(view,data,silent))return;state.dashboard=data.overview||null;state.roundData=data;rememberRoundClock(data);renderRound(data,silent);}
+  if(view==='round'){data=await api('/round/'+state.round+(Number(state.round)===Number(state.boot.activeRound??state.boot.currentRound??state.round)?'':'?mini=0'));if(seq!==state.sequence||(silent&&!data.round.locked&&(state.busy||pickFormHasUnsavedChanges()))||refreshSnapshot(view,data,silent))return;state.dashboard=data.overview||null;state.roundData=data;rememberRoundClock(data);renderRound(data,silent);}
   if(view==='results'){data=await api('/results?scope='+state.scope);if(seq!==state.sequence||refreshSnapshot(view,data,silent))return;renderResults(data,silent);}
   if(view==='mine'){data=await api('/mine');if(seq!==state.sequence||refreshSnapshot(view,data,silent))return;renderMine(data);}
   if(view==='stats'){data=await api('/stats?scope='+state.scope);if(seq!==state.sequence||refreshSnapshot(view,data,silent))return;renderStats(data);}
