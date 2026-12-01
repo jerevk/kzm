@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-manual-theme3'));
+ assert(html.includes('/app.js?v=20261201-light-guard4'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-manual-theme3'));
+ assert(html.includes('app.js?v=20261201-light-guard4'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -823,4 +823,10 @@ check('Only a manual selection can activate dark theme',()=>{
  assert(!html.includes('value="system"'));assert(!html.includes('prefers-color-scheme'));assert(!app.includes('prefers-color-scheme'));
  const early=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)][0][1];
  stored='system';legacy='dark';vm.runInNewContext(early,{document:{documentElement:el},localStorage:{getItem:key=>key==='kzm_theme_explicit_v2'?stored:legacy},window:{matchMedia:()=>{reads++;return media;}}});assert.equal(el.dataset.theme,'light');assert.equal(reads,0);
+});
+
+check('Light-theme components opt out of browser auto-darkening without changing dark theme',()=>{
+ const css=fs.readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
+ assert(css.includes(':root[data-theme="light"] *,\n:root[data-theme="light"] *::before,\n:root[data-theme="light"] *::after{color-scheme:only light!important}'));
+ assert(css.includes(':root[data-theme="dark"]{color-scheme:dark!important}'));
 });

@@ -721,3 +721,8 @@ body:has(.kzm-team-sheet.open,.kzm-pick-confirm.open){overflow:hidden}
 /* Keep the document itself light unless an explicit theme selects dark. */
 :root:not([data-theme="dark"]){color-scheme:only light!important;background:#fff}
 :root[data-theme="dark"]{color-scheme:dark!important}
+
+/* Explicit opt-out on light-theme components, including generated content. */
+:root[data-theme="light"] *,
+:root[data-theme="light"] *::before,
+:root[data-theme="light"] *::after{color-scheme:only light!important}
