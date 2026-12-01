@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "hr.kzm.android",
+      "sha256_cert_fingerprints": [
+        "F9:D0:9C:F4:83:88:17:AE:EB:AD:B7:C6:58:B6:89:36:4F:98:17:B5:8A:48:22:AC:80:03:9D:55:4D:6A:DE:47"
+      ]
+    }
+  }
+]
