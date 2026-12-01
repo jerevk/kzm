@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-native-ui1'));
+ assert(html.includes('/app.js?v=20261201-native-keyboard1'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-native-ui1'));
+ assert(html.includes('app.js?v=20261201-native-keyboard1'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -960,4 +960,14 @@ check('Android has a dedicated visual layer while the web keeps the original lay
  assert(layer.includes('--apk-nav-height:65px'));
  assert(layer.includes('grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)'));
  assert(layer.split('\n').filter(l=>l.trim().startsWith(':root')).every(l=>l.includes('[data-platform="android"]')));
+});
+
+check('Login uses the device numeric keyboard without a duplicate on-screen keypad',()=>{
+ const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const css=fs.readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
+ const login=html.match(/<form id="login-form">[\s\S]*?<\/form>/)[0];
+ assert.match(login,/<input name="password" type="password" inputmode="numeric" pattern="\[0-9\]\*" autocomplete="current-password" required minlength="4" maxlength="12"/);
+ assert.match(login,/<button class="primary full" type="submit">PRIJAVA<\/button>/);
+ assert(!html.includes('pin-keypad'));assert(!app.includes('dataset.pinKey'));assert(!css.includes('.pin-keypad'));
 });

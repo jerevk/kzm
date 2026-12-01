@@ -602,7 +602,7 @@ body:has(.kzm-team-sheet.open,.kzm-pick-confirm.open){overflow:hidden}
 .kzm-podium-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:7px;padding-top:5px}.kzm-podium-place{min-width:0;background:#37003c;border-radius:13px 13px 7px 7px;color:#fff;padding:11px 6px;text-align:center;min-height:93px;display:flex;flex-direction:column;justify-content:flex-end;gap:5px}
 .kzm-podium-place.first{background:#00ff85;color:#210725;min-height:117px}.kzm-podium-place span{font-size:10px;font-weight:700;opacity:.8}.kzm-podium-place strong{font-size:12px;overflow-wrap:anywhere;line-height:1.2}.kzm-podium-place b{font-size:25px;line-height:1;letter-spacing:-1px}.kzm-podium-place b small{font-size:9px;letter-spacing:0}
 .kzm-ranking-note{display:flex;align-items:flex-start;flex-wrap:wrap;gap:7px;margin-bottom:9px}.kzm-ranking-note p{flex:1;min-width:150px;margin:0}.kzm-ranking-note button{flex:none;font-size:10px;padding:6px 9px;min-height:30px}
-#login{background:#37003c!important;padding:18px 12px}.login-card{background:#37003c!important;color:#fff!important;box-shadow:none;max-width:380px;padding:20px 16px}.login-card h1{color:#fff!important;letter-spacing:-1px;font-size:33px;line-height:1}.login-card label{color:#e5d6e8!important}.login-card .subtitle,.login-card .fine{color:#d9c6e0}.login-card input,.login-card select{background:#ffffff12!important;color:#fff!important;border-color:#ffffff35!important;min-height:43px}.login-card input::placeholder{color:#cdbbd1!important}.login-card select option{background:#37003c;color:#fff}.login-card .brand-mark{background:white!important}.login-card .login-divider span{background:#37003c;color:#d9c6e0}.login-card .primary{background:#00ff85!important;color:#210725!important}.login-card .secondary,.login-card .login-cancel{border:1px solid #d9c6e0!important;background:transparent!important;color:#fff!important}.pin-keypad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0 0 13px}.pin-keypad button{border:1px solid #ffffff14;border-radius:13px;background:#ffffff16;color:white;min-height:49px;font-size:21px;font-weight:800;transition:background .12s}.pin-keypad button:active{background:#ffffff35}
+#login{background:#37003c!important;padding:18px 12px}.login-card{background:#37003c!important;color:#fff!important;box-shadow:none;max-width:380px;padding:20px 16px}.login-card h1{color:#fff!important;letter-spacing:-1px;font-size:33px;line-height:1}.login-card label{color:#e5d6e8!important}.login-card .subtitle,.login-card .fine{color:#d9c6e0}.login-card input,.login-card select{background:#ffffff12!important;color:#fff!important;border-color:#ffffff35!important;min-height:43px}.login-card input::placeholder{color:#cdbbd1!important}.login-card select option{background:#37003c;color:#fff}.login-card .brand-mark{background:white!important}.login-card .login-divider span{background:#37003c;color:#d9c6e0}.login-card .primary{background:#00ff85!important;color:#210725!important}.login-card .secondary,.login-card .login-cancel{border:1px solid #d9c6e0!important;background:transparent!important;color:#fff!important}
 @media(min-width:721px){.kzm-round-navigation{max-width:650px}.kzm-team-sheet{align-items:center}.kzm-sheet-inner{border-radius:25px;height:min(82dvh,730px)}}
 @media(max-width:720px){
  html{scrollbar-gutter:auto}.topbar{height:68px;padding:0 13px;gap:9px}.top-title{font-size:16px}.top-title small{font-size:10px}.top-kzm-mark{width:36px;height:36px}.content{padding:13px 12px calc(94px + env(safe-area-inset-bottom,0px))}.card{padding:14px;border-radius:18px;margin-bottom:11px}.grid{gap:0}
@@ -853,8 +853,6 @@ body:has(.kzm-team-sheet.open,.kzm-pick-confirm.open){overflow:hidden}
 :root[data-platform="android"] .login-card .brand-mark{width:66px;height:66px;border-radius:19px;margin-bottom:14px}
 :root[data-platform="android"] .login-card h1{font-size:32px}
 :root[data-platform="android"] .login-card .subtitle{font-size:14px;line-height:1.5;margin-bottom:18px}
-:root[data-platform="android"] .pin-keypad{gap:6px}
-:root[data-platform="android"] .pin-keypad button{min-height:47px;font-size:19px}
 @media(max-width:720px){
  :root[data-platform="android"] .grid{grid-template-columns:minmax(0,1fr);gap:0}
  :root[data-platform="android"] .ranking-table-wrap{max-width:100%;overflow-x:auto!important}
@@ -865,5 +863,4 @@ body:has(.kzm-team-sheet.open,.kzm-pick-confirm.open){overflow:hidden}
  :root[data-platform="android"] .login-shell{align-items:flex-start}
  :root[data-platform="android"] .login-card h1{font-size:27px}
  :root[data-platform="android"] .login-card .brand-mark{width:48px;height:48px;margin-bottom:9px}
- :root[data-platform="android"] .pin-keypad button{min-height:42px}
 }

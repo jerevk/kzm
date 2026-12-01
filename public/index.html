@@ -55,10 +55,10 @@
       window.addEventListener('focus',checkPublishedVersion);
     })();
   </script>
-  <link rel="stylesheet" href="/style.css?v=20261201-native-ui1">
-  <link rel="manifest" href="/manifest.webmanifest?v=20261201-native-ui1">
+  <link rel="stylesheet" href="/style.css?v=20261201-native-keyboard1">
+  <link rel="manifest" href="/manifest.webmanifest?v=20261201-native-keyboard1">
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-  <script type="module" src="/app.js?v=20261201-native-ui1"></script>
+  <script type="module" src="/app.js?v=20261201-native-keyboard1"></script>
 </head>
 <body>
   <div id="loading" class="loading-screen">
@@ -77,7 +77,7 @@
         <form id="login-form">
           <label for="login-search">TVOJE IME</label><input id="login-search" type="search" placeholder="Pronađi svoje ime..." autocomplete="off" aria-label="Pretraži igrače"><label class="sr-only" for="login-player">Korisnik</label><select id="login-player" name="name" autocomplete="username" required><option value="">Odaberi igrača</option></select>
           <label>PIN<input name="password" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" required minlength="4" maxlength="12" placeholder="Unesi PIN"></label>
-          <div class="pin-keypad" aria-label="Brojčana tipkovnica"><button type="button" data-pin-key="1" aria-label="1">1</button><button type="button" data-pin-key="2" aria-label="2">2</button><button type="button" data-pin-key="3" aria-label="3">3</button><button type="button" data-pin-key="4" aria-label="4">4</button><button type="button" data-pin-key="5" aria-label="5">5</button><button type="button" data-pin-key="6" aria-label="6">6</button><button type="button" data-pin-key="7" aria-label="7">7</button><button type="button" data-pin-key="8" aria-label="8">8</button><button type="button" data-pin-key="9" aria-label="9">9</button><button type="button" data-pin-key="clear" aria-label="Obriši PIN">×</button><button type="button" data-pin-key="0">0</button><button type="button" data-pin-key="back" aria-label="Obriši posljednju znamenku">⌫</button></div><button class="primary full" type="submit">PRIJAVA</button>
+          <button class="primary full" type="submit">PRIJAVA</button>
         </form>
         <div id="login-error" role="alert"></div>
         <div id="registration-box" class="registration-box" hidden>

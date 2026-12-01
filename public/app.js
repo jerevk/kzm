@@ -801,12 +801,6 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('button');
  if(b?.form&&b.type==='submit'&&Object.keys(b.dataset).length===0)return;
  if(!b){const menu=$('#team-picker-menu');if(menu&&!e.target.closest('.team-picker-wrap'))menu.classList.remove('open');return;}
- if(b.dataset.pinKey!==undefined){
-  if(state.busy)return;const input=$('#login-form').elements.password,key=b.dataset.pinKey;
-  if(key==='clear')input.value='';else if(key==='back')input.value=input.value.slice(0,-1);
-  else if(/^[0-9]$/.test(key)&&input.value.length<Number(input.maxLength||12))input.value+=key;
-  input.dispatchEvent(new Event('input',{bubbles:true}));return;
- }
  if(b.dataset.view){
   const view=b.dataset.view,currentSeason=Number(state.boot.season);
   if(view==='archive'){if(Number(state.selectedSeason)===currentSeason)state.selectedSeason=currentSeason-1;state.archiveScope='all';await load('archive');return;}
