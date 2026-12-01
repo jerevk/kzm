@@ -717,3 +717,7 @@ body:has(.kzm-team-sheet.open,.kzm-pick-confirm.open){overflow:hidden}
  #app .mobile-bottom-nav button.active{color:#fff}
  #app .mobile-bottom-nav button.active svg{stroke:#37003c;background:#00ff85;border-radius:10px;width:40px;padding:4px 10px}
 }
+
+/* Keep the document itself light unless an explicit theme selects dark. */
+:root:not([data-theme="dark"]){color-scheme:only light!important;background:#fff}
+:root[data-theme="dark"]{color-scheme:dark!important}
