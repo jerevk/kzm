@@ -167,8 +167,11 @@ async function bootstrap(env,u){
  const rounds=result[0].results.map(r=>{const f=fixtureStates.get(Number(r.number));return {...r,locked:r.deadline===null||r.deadline<=clock,finished:!!(f&&Number(f.total)>=10&&Number(f.finished)===Number(f.total)),live:!!Number(f?.live||0),started:!!(f?.first_kickoff!=null&&Number(f.first_kickoff)<=clock)};});
  const currentRound=rounds.find(r=>r.deadline!==null&&!r.locked)?.number||rounds.find(r=>r.deadline===null)?.number||38;
  // Keep an unfinished round active even between matches.
- const unfinished=rounds.filter(r=>!r.finished&&(r.live||r.started));
- const activeRound=unfinished[0]?.number||rounds.find(r=>!r.finished&&r.number>=currentRound)?.number||currentRound;
+ // The football round is independent of the next open pick deadline.
+ // Include a locked round with fixtures even before its first kickoff.
+ const unfinished=rounds.filter(r=>!r.finished&&(r.live||r.started||(r.deadline!==null&&r.locked&&Number(fixtureStates.get(Number(r.number))?.total||0)>0)));
+ const scheduledNext=rounds.find(r=>!r.finished&&Number(fixtureStates.get(Number(r.number))?.total||0)>0);
+ const activeRound=unfinished[0]?.number||scheduledNext?.number||rounds.find(r=>!r.finished&&r.number>=currentRound)?.number||currentRound;
  const currentCycle=cycleFor(currentRound)||4;
  const bottom=await sharedRanking(env,String(currentCycle));
  const rows=bottom.rows,hasScored=!!bottom.comparison,minPoints=rows.length?Math.min(...rows.map(x=>x.points)):null,mine=rows.find(x=>x.id===u.id);
