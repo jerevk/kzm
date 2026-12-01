@@ -495,18 +495,40 @@ function pickFormDots(form){
  }).join('');
  return `<div class="ranking-form-dots" aria-label="Pogodci i promašaji">${dots}</div>`;
 }
-function animateRankingRows(){
+let rankingAnimationRun=0,rankingAnimationBase=null;
+async function animateRankingRows(){
+ const run=++rankingAnimationRun;
+ const body=$('.ranking-table tbody');
+ if(!body)return;
+ const rows=rankingAnimationBase?.body===body?rankingAnimationBase.rows:Array.from(body.querySelectorAll('tr[data-previous-place]'));
+ rankingAnimationBase={body,rows};
+ for(const row of rows){row.getAnimations?.().forEach(x=>x.cancel());body.appendChild(row);}
  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- const rows=Array.from(document.querySelectorAll('.ranking-table tbody tr[data-previous-place]'));
- const previous=rows.slice().sort((x,y)=>Number(x.dataset.previousPlace)-Number(y.dataset.previousPlace));
- const positions=new Map(rows.map((r,i)=>[r,r.offsetTop]));
- for(const r of rows){
-  r.getAnimations?.().forEach(x=>x.cancel());
-  const old=previous.indexOf(r),target=rows.indexOf(r),dy=(positions.get(rows[old])||0)-(positions.get(r)||0);
-  if(old!==target&&Number.isFinite(dy))r.animate?.([{transform:'translateY('+dy+'px)',opacity:.7},{transform:'translateY(0)',opacity:1}],{duration:1800+Math.min(1400,Math.abs(old-target)*140),easing:'cubic-bezier(.35,.05,.25,1)'});
+ const previous=rows.slice().sort((x,y)=>Number(x.dataset.previousPlace)-Number(y.dataset.previousPlace)||rows.indexOf(x)-rows.indexOf(y));
+ if(previous.every((r,i)=>r===rows[i]))return;
+ previous.forEach(row=>body.appendChild(row));
+ const current=()=>run===rankingAnimationRun&&body.isConnected&&state.view==='results';
+ for(let i=0;i<rows.length;i++){
+  if(!current())return;
+  const row=rows[i],at=body.children[i];
+  if(row===at)continue;
+  const before=new Map(Array.from(body.children,r=>[r,r.offsetTop]));
+  body.insertBefore(row,at||null);
+  const animations=[];
+  for(const r of body.children){
+   const dy=before.get(r)-r.offsetTop;
+   if(!dy)continue;
+   const primary=r===row;
+   const animation=r.animate?.([{transform:'translateY('+dy+'px)',opacity:primary?.78:1},{transform:'translateY(0)',opacity:1}],{duration:primary?1700:1100,easing:'cubic-bezier(.35,.05,.25,1)'});
+   if(animation)animations.push(animation.finished.catch(()=>{}));
+  }
+  await Promise.all(animations);
+  if(!current())return;
+  await new Promise(resolve=>setTimeout(resolve,300));
  }
 }
 function renderResults(d,silent=false){
+ rankingAnimationRun++;rankingAnimationBase=null;
  const cycleBlock=renderCycleWinner(d);
  const comparison=d.comparison?`Pomak u odnosu na poredak prije ${Number(d.comparison.round)}. kola. Tijekom utakmica ažurira se uživo.`:'Pomak će se prikazati nakon prvih obračunatih odabira.';
  const paymentHtml=r=>(state.scope==='all'?[1,2,3,4]:[Number(state.scope)]).map(c=>`<span class="ranking-payment ${r.payments[c]===true?'is-paid':r.payments[c]===false?'is-unpaid':'is-unknown'}" title="${state.scope==='all'?c+'. krug · ':''}${r.payments[c]===true?'Plaćeno':r.payments[c]===false?'Nije plaćeno':'Nije označeno'}">${state.scope==='all'?'<small>K'+c+'</small>':''}${r.payments[c]===true?'DA':r.payments[c]===false?'NE':'–'}</span>`).join('');

@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-ranking-motion1'));
+ assert(html.includes('/app.js?v=20261201-ranking-sequence1'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-ranking-motion1'));
+ assert(html.includes('app.js?v=20261201-ranking-sequence1'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -783,5 +783,17 @@ check('Ranking shows cycle winner only after completion and omits the podium',()
  assert.equal(render({cycleInfo:{id:2,finished:false,to:19,winners:[]}}),'');
  assert.match(render({cycleInfo:{id:2,finished:true,winners:[{name:'Igrač',points:40}]}}),/Završen 2. krug/);
  assert(!app.includes('function podiumHtml('));
- assert(app.includes('duration:1800+Math.min(1400,Math.abs(old-target)*140)'));
+ assert(app.includes('duration:primary?1700:1100'));
+});
+
+check('Ranking animation moves rows sequentially and restores authoritative order',async()=>{
+ const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ const start=app.indexOf('let rankingAnimationRun='),end=app.indexOf('function renderResults(',start);
+ const moves=[],waits=[],body={isConnected:true,children:[],querySelectorAll(){return this.children.slice();},appendChild(r){this.insertBefore(r,null);},insertBefore(r,at){const i=this.children.indexOf(r);if(i>=0)this.children.splice(i,1);const j=this.children.indexOf(at);this.children.splice(j<0?this.children.length:j,0,r);}};
+ const make=(name,previousPlace)=>({name,dataset:{previousPlace},get offsetTop(){return body.children.indexOf(this)*40;},getAnimations(){return [];},animate(frames,options){if(options.duration===1700)moves.push(this.name);return {finished:Promise.resolve()};}});
+ body.children=[make('A',3),make('B',1),make('C',2),make('D',4)];
+ const target=body.children.slice();
+ const run=vm.runInNewContext(app.slice(start,end)+';animateRankingRows',{state:{view:'results'},$:()=>body,window:{matchMedia:()=>({matches:false})},setTimeout:f=>{waits.push(1);f();}});
+ await run();assert.deepEqual(body.children,target);assert.deepEqual(moves,['A']);assert.equal(waits.length,1);
+ await run();assert.deepEqual(body.children,target);assert.deepEqual(moves,['A','A']);
 });
