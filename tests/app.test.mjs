@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-shared-ranking1'));
+ assert(html.includes('/app.js?v=20261201-mobile-viewport1'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-shared-ranking1'));
+ assert(html.includes('app.js?v=20261201-mobile-viewport1'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -909,4 +909,15 @@ check('Shared main and mini ranking snapshot is reused and refreshed after audit
   const changed=await x.call('/results?scope=1',{cookie:x.userCookie});
   assert.equal(changed.data.rows.find(r=>r.id===x.userId).points,updated.data.miniStandings.find(r=>r.mine).points);
  }finally{x.env.DB.close();}
+});
+
+check('Mobile viewport stays at device width while preserving touch scrolling and input readability',()=>{
+ const html=fs.readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+ const css=fs.readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
+ const viewport=html.match(/<meta name="viewport" content="([^"]+)"/)?.[1];
+ assert(viewport);
+ for(const setting of ['width=device-width','initial-scale=1','minimum-scale=1','maximum-scale=1','user-scalable=no','viewport-fit=cover'])assert(viewport.split(',').map(s=>s.trim()).includes(setting));
+ assert(css.includes('touch-action:pan-x pan-y'));
+ assert(css.includes('select,textarea{font-size:16px}'));
+ assert(!css.includes('touch-action:none'));
 });

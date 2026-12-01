@@ -759,3 +759,11 @@ body:has(.kzm-team-sheet.open,.kzm-pick-confirm.open){overflow:hidden}
 /* Moving player passes in front of other rows, with an opaque surface. */
 .ranking-table tbody tr.ranking-moving-up{position:relative;z-index:5;background:var(--white);box-shadow:0 3px 12px rgba(0,0,0,.15)}
 .ranking-table tbody tr.ranking-moving-up:not(.me)>td{background:var(--white)}
+
+/* Keep touch layouts at device width; preserve vertical and local horizontal scrolling. */
+@media (pointer:coarse){
+ html,body,#app,#login{width:100%;max-width:100%;min-width:0}
+ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+ html,body,body *{touch-action:pan-x pan-y}
+ input:not([type="checkbox"]):not([type="radio"]),select,textarea{font-size:16px}
+}
