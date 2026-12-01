@@ -106,7 +106,7 @@ const CLUB_IDS={
 };
 function teamByName(name){const key=clubKey(name);return (state.boot?.teams||[]).find(t=>clubKey(t.name)===key)||(state.teams||[]).find(t=>clubKey(t.name)===key)||null;}
 function teamById(id){return (state.boot?.teams||[]).find(t=>t.id===id)||(state.teams||[]).find(t=>t.id===id)||null;}
-function clubBadgeUrl(name){const t=teamByName(name);const id=Number(t?.api_id||CLUB_IDS[clubKey(name)]||0);return id?(Object.values(CLUB_IDS).includes(id)?`/crests/${id}.svg`:`https://crests.football-data.org/${id}.svg`):'';}
+function clubBadgeUrl(name){const t=teamByName(name);const id=Number(t?.api_id||CLUB_IDS[clubKey(name)]||0);return id?`https://crests.football-data.org/${id}.png`:'';}
 function clubBadge(name,extra=''){const url=clubBadgeUrl(name);return url?`<img class="club-badge ${extra}" src="${attr(url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:'';}
 function teamColor(name){return teamByName(name)?.color||'#37003C';}
 function teamPill(name){return `<span class="team-pill" style="background:${attr(teamColor(name))}">${clubBadge(name)}${esc(name)}</span>`;}
