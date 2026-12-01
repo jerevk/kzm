@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#37003C">
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="only light">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="https://kzm-push-bridge.djerkic10.workers.dev/assets/kzm-logo-v1.png">
   <script>
     (function(){
-      var choice='system';
+      var choice='light';
       try { var saved=localStorage.getItem('kzm_theme');if(['light','dark','system'].includes(saved))choice=saved; }catch(e){}
       var dark=choice==='dark'||(choice==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.theme=dark?'dark':'light';
@@ -53,10 +53,10 @@
       window.addEventListener('focus',checkPublishedVersion);
     })();
   </script>
-  <link rel="stylesheet" href="/style.css?v=20261201-restore-titles1">
+  <link rel="stylesheet" href="/style.css?v=20261201-default-light1">
   <link rel="manifest" href="/manifest.webmanifest">
   <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
-  <script type="module" src="/app.js?v=20261201-restore-titles1"></script>
+  <script type="module" src="/app.js?v=20261201-default-light1"></script>
 </head>
 <body>
   <div id="loading" class="loading-screen">
@@ -144,8 +144,8 @@
         <div class="nav-label">Izgled aplikacije</div>
         <label for="theme-select" class="drawer-field-label">Tema</label>
         <select id="theme-select" aria-label="Tema aplikacije">
-          <option value="system">Prema uređaju</option>
           <option value="light">Svijetla</option>
+          <option value="system">Prema uređaju</option>
           <option value="dark">Tamna</option>
         </select>
       </div>
