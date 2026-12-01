@@ -493,7 +493,7 @@ check('Mobile tabs and overview cards use real logged-in data without altering s
  assert(css.includes('@media(max-width:720px)'));
  assert(css.includes('.mobile-bottom-nav{position:fixed'));
  assert(css.includes(':root[data-theme="dark"] .mobile-bottom-nav'));
- assert(html.includes('/app.js?v=20261201-low-read12'));
+ assert(html.includes('/app.js?v=20261201-pick-cards13'));
 });
 
 check('Round overview matches all-season standings and exposes only the logged-in player',async()=>{
@@ -714,7 +714,7 @@ check('Installed Chrome app checks published version on open and resume without 
  const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(x=>x[1]);
  const checker=scripts.find(x=>x.includes('kzm-version-check'));
  assert(checker,'Auto-update script should be embedded in the HTML document');
- assert(html.includes('app.js?v=20261201-low-read12'));
+ assert(html.includes('app.js?v=20261201-pick-cards13'));
  const runningVersion='20261127-auto-update1';
  const listeners={window:{},document:{}};
  let fetched=0,reloads=0,storageWrite=0;
@@ -876,3 +876,12 @@ check('Efficient cycle totals match the authoritative SQL scoring view including
  await compare('1',1,10);await compare('2',11,19);await compare('all',1,38);
  db.exec("UPDATE fixtures SET home_score=0,away_score=3,status='FINISHED' WHERE id='f1'; UPDATE players SET active=0 WHERE id='owner';");await compare('1',1,10);
  }finally{x.env.DB.close();}});
+
+check('Pick editor uses centered crests and equal-width club cards with clear points',()=>{
+ const css=fs.readFileSync(new URL('../public/style.css',import.meta.url),'utf8');
+ const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert.match(css,/\.kzm-choice-logo\{[^}]*justify-content:center;align-items:center/);
+ assert.match(css,/\.kzm-team-choice\{[^}]*justify-items:center!important;[^}]*text-align:center!important/);
+ assert.match(css,/\.kzm-match-choices\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert(app.includes('class="kzm-choice-unit"'));
+});
