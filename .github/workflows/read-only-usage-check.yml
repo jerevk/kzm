@@ -46,6 +46,10 @@ jobs:
               except Exception as error:
                   print(label+' error '+type(error).__name__)
           print('REPORT_UTC '+iso(now))
+          for minutes in [15,30]:
+              start=end-dt.timedelta(minutes=minutes)
+              f='datetime_geq:"'+iso(start)+'",datetime_lt:"'+iso(end)+'",databaseId:"'+database+'"'
+              get('D1_KZM_LAST_'+str(minutes)+'MIN','d1AnalyticsAdaptiveGroups','rowsRead rowsWritten',f)
           for hours in [1,2,24]:
               start=end-dt.timedelta(hours=hours)
               f='datetime_geq:"'+iso(start)+'",datetime_lt:"'+iso(end)+'",databaseId:"'+database+'"'
