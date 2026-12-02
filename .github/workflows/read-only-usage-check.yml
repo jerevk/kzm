@@ -25,7 +25,7 @@ jobs:
           end=now.replace(second=0,microsecond=0)-dt.timedelta(minutes=3)
           def iso(v):return v.isoformat().replace('+00:00','Z')
           def get(label,source,selection,filter_value):
-              query='{viewer{accounts(filter:{accountTag:"'+account+'"}){'+source+'(limit:10,filter:{'+filter_value+'}){sum{'+selection+'}}}}'
+              query='{viewer{accounts(filter:{accountTag:"'+account+'"}){'+source+'(limit:10,filter:{'+filter_value+'}){sum{'+selection+'}}}}}'
               req=urllib.request.Request('https://api.cloudflare.com/client/v4/graphql',data=json.dumps({'query':query}).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
               try:
                   with urllib.request.urlopen(req,timeout=20) as res: response=json.load(res)
