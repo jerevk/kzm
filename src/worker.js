@@ -84,21 +84,21 @@ async function baselinePush(env){
 export async function processPush(env){
  if(!pushConfigured(env))return {ok:true,configured:false};
  const initialized=await first(env,"SELECT value FROM meta WHERE key='push_initialized'");if(!initialized){await baselinePush(env);return {ok:true,configured:true,baseline:true};}
- const allIds=await allActivePlayerIds(env),ts=now();
+ let playerIdsPromise;const allIds=()=>playerIdsPromise??=allActivePlayerIds(env);const ts=now();
  await processMatchPush(env);
  const reminderRounds=await all(env,'SELECT number,deadline FROM rounds WHERE deadline>? AND deadline<=? ORDER BY deadline,number LIMIT 1',ts,ts+3*3600);
  for(const r of reminderRounds){if(await first(env,'SELECT value FROM meta WHERE key=?','push:reminder:'+r.number))continue;const missing=(await all(env,'SELECT id FROM players WHERE active=1 AND id NOT IN(SELECT player_id FROM picks WHERE round_no=?)',r.number)).map(x=>x.id);await pushEvent(env,'push:reminder:'+r.number,missing,'⏰ Kolo '+r.number+' – odaberi pick','Još nisi spremio pick za '+r.number+'. kolo. Rok za odabir uskoro istječe.');}
  const locked=await all(env,"SELECT number FROM rounds WHERE deadline IS NOT NULL AND deadline<=unixepoch() AND NOT EXISTS(SELECT 1 FROM meta WHERE key='push:lock:'||rounds.number) ORDER BY number");
- for(const r of locked)await pushEvent(env,'push:lock:'+r.number,allIds,'🔒 '+r.number+'. kolo je zaključano','Odabiri su zaključani. Sada možeš vidjeti pickove ostalih igrača.');
+ for(const r of locked)await pushEvent(env,'push:lock:'+r.number,await allIds(),'🔒 '+r.number+'. kolo je zaključano','Odabiri su zaključani. Sada možeš vidjeti pickove ostalih igrača.');
  const completed=await all(env,`SELECT r.number FROM rounds r
  WHERE NOT EXISTS(SELECT 1 FROM meta m WHERE m.key='push:winner:'||r.number)
  AND NOT EXISTS(SELECT 1 FROM fixtures f WHERE f.round_no=r.number AND (f.status NOT IN('FINISHED','AWARDED') OR f.home_score IS NULL OR f.away_score IS NULL))
  AND (SELECT COUNT(*) FROM fixtures f WHERE f.round_no=r.number)>=10 ORDER BY r.number`);
  for(const {number:n} of completed){
-  const key='push:winner:'+n;const w=await roundWinners(env,n);if(!w)continue;const names=w.rows.map(x=>x.player_name),plural=names.length>1;await pushEvent(env,key,allIds,plural?'🏆 Pobjednici '+n+'. kola':'🏆 Pobjednik '+n+'. kola',(plural?names.join(', ')+' su pobjednici':names[0]+' je pobjednik')+' kola s '+w.points+' bodova.');
+  const key='push:winner:'+n;const w=await roundWinners(env,n);if(!w)continue;const names=w.rows.map(x=>x.player_name),plural=names.length>1;await pushEvent(env,key,await allIds(),plural?'🏆 Pobjednici '+n+'. kola':'🏆 Pobjednik '+n+'. kola',(plural?names.join(', ')+' su pobjednici':names[0]+' je pobjednik')+' kola s '+w.points+' bodova.');
  }
  for(const [cycle,end] of [[1,10],[2,19],[3,28],[4,38]]){
-  const key='push:cycle:'+cycle;if(await first(env,'SELECT value FROM meta WHERE key=?',key)||!await roundFinished(env,end))continue;const w=await cycleWinners(env,cycle);if(!w)continue;const names=w.rows.map(x=>x.name),plural=names.length>1;await pushEvent(env,key,allIds,plural?'🏆 Pobjednici '+cycle+'. kruga':'🏆 Pobjednik '+cycle+'. kruga',(plural?names.join(', ')+' su pobjednici':names[0]+' je pobjednik')+' '+cycle+'. kruga s '+w.points+' bodova.');
+  const key='push:cycle:'+cycle;if(await first(env,'SELECT value FROM meta WHERE key=?',key)||!await roundFinished(env,end))continue;const w=await cycleWinners(env,cycle);if(!w)continue;const names=w.rows.map(x=>x.name),plural=names.length>1;await pushEvent(env,key,await allIds(),plural?'🏆 Pobjednici '+cycle+'. kruga':'🏆 Pobjednik '+cycle+'. kruga',(plural?names.join(', ')+' su pobjednici':names[0]+' je pobjednik')+' '+cycle+'. kruga s '+w.points+' bodova.');
  }
  return {ok:true,configured:true};
 }
@@ -122,6 +122,10 @@ async function registrationRequests(env){
  return rows.map(r=>{const id=String(r.key).slice('registration:request:'.length),req=parseRegistration(r.value,id),player=byId.get(id);return {...req,name:player?.name||'Nepoznat igrač',active:player?.active===1};}).filter(x=>byId.has(x.playerId));
 }
 async function activateApprovedRegistrations(env){
+ // Most maintenance runs and logins have no approved registrations to activate.
+ // Do not read the entire player list in that common case.
+ const pending=await first(env,"SELECT 1 AS pending FROM meta WHERE key>='registration:request:' AND key<'registration:request;' AND json_valid(value) AND json_extract(value,'$.status')='approved' LIMIT 1");
+ if(!pending)return 0;
  const reqs=await registrationRequests(env),ts=now(),statements=[];let activated=0;
  for(const req of reqs){if(req.status!=='approved'||req.active||!req.eligibleCycle||!await registrationEligibleNow(env,req.eligibleCycle))continue;const next={...req,status:'active',activatedAt:ts};delete next.name;delete next.active;statements.push(stmt(env,'UPDATE players SET active=1 WHERE id=?',req.playerId),stmt(env,'DELETE FROM meta WHERE key=?',registrationSlotKey(req.playerId)),stmt(env,'UPDATE meta SET value=? WHERE key=?',JSON.stringify(next),registrationRequestKey(req.playerId)),stmt(env,"INSERT INTO audit(actor_id,action,target) VALUES(NULL,'registration-auto-activate',?)",req.playerId));activated++;}
  if(statements.length)await env.DB.batch(statements);return activated;
@@ -182,17 +186,21 @@ async function roundData(env,u,n,includeMini=true){
  const r=await first(env,'SELECT * FROM rounds WHERE number=?',n);assert(r,'Kolo nije pronadjeno.',404);
  const revealed=r.deadline!==null&&r.deadline<=now();
  const locked=r.deadline===null||revealed;
- const data=await env.DB.batch([
+ const queries=[
   stmt(env,'SELECT f.*,h.name AS home_name,a.name AS away_name FROM fixtures f JOIN teams h ON h.id=f.home_id JOIN teams a ON a.id=f.away_id WHERE round_no=? ORDER BY kickoff,f.id',n),
   stmt(env,'SELECT rowid AS source_order,id,name,active FROM players WHERE active=1 ORDER BY rowid'),
   stmt(env,`SELECT player_id,team_id,team_name,is_double,base,points,points IS NOT NULL AND (imported_points IS NOT NULL OR match_status IN('FINISHED','AWARDED')) AS settled FROM pick_scores WHERE round_no=?`,n),
-  stmt(env,'SELECT t.id,t.name,t.base,t.color FROM teams t WHERE NOT EXISTS(SELECT 1 FROM picks p WHERE p.player_id=? AND p.cycle=? AND p.round_no<>? AND p.team_id=t.id) ORDER BY t.base,t.rowid',u.id,r.cycle,n),
-  stmt(env,'SELECT COUNT(*) AS count FROM picks WHERE player_id=? AND cycle=? AND round_no<>? AND is_double=1',u.id,r.cycle,n),
   stmt(env,"SELECT value FROM meta WHERE key='player_order'"),
-  stmt(env,"SELECT key,value FROM meta WHERE key>='live-minute:' AND key<'live-minute;'")
- ]);
+  // Only live minutes for the requested round; older rounds must not scan every live-minute key.
+  stmt(env,"SELECT key,value FROM meta WHERE key IN (SELECT 'live-minute:'||id FROM fixtures WHERE round_no=?)",n)
+ ];
+ if(!locked)queries.push(
+  stmt(env,'SELECT t.id,t.name,t.base,t.color FROM teams t WHERE NOT EXISTS(SELECT 1 FROM picks p WHERE p.player_id=? AND p.cycle=? AND p.round_no<>? AND p.team_id=t.id) ORDER BY t.base,t.rowid',u.id,r.cycle,n),
+  stmt(env,'SELECT COUNT(*) AS count FROM picks WHERE player_id=? AND cycle=? AND round_no<>? AND is_double=1',u.id,r.cycle,n)
+ );
+ const data=await env.DB.batch(queries);
  const pmap=new Map(data[2].results.map(p=>[p.player_id,p]));
- let savedOrder=[];try{savedOrder=JSON.parse(data[5].results?.[0]?.value||'[]');if(!Array.isArray(savedOrder))savedOrder=[];}catch{savedOrder=[];}
+ let savedOrder=[];try{savedOrder=JSON.parse(data[3].results?.[0]?.value||'[]');if(!Array.isArray(savedOrder))savedOrder=[];}catch{savedOrder=[];}
  const orderMap=new Map(savedOrder.map((name,i)=>[normalize(name),i]));
  const sourcePlayers=data[1].results.slice().sort((a,b)=>{
   const ak=normalize(a.name),bk=normalize(b.name),ai=orderMap.has(ak)?orderMap.get(ak):Number.MAX_SAFE_INTEGER,bi=orderMap.has(bk)?orderMap.get(bk):Number.MAX_SAFE_INTEGER;
@@ -203,10 +211,10 @@ async function roundData(env,u,n,includeMini=true){
  const myStanding=cycleStandings.find(p=>p.id===u.id);
  const overview=myStanding?{place:myStanding.place,points:Number(myStanding.points||0)}:null;
  const miniStandings=cycleStandings.map(p=>({id:p.id,name:p.name,place:p.place,points:Number(p.points||0),mine:p.id===u.id}));
- const liveMinutes=new Map(data[6].results.map(x=>[x.key.slice('live-minute:'.length),Number(x.value)]));
+ const liveMinutes=new Map(data[4].results.map(x=>[x.key.slice('live-minute:'.length),Number(x.value)]));
  const fixtures=data[0].results.map(f=>({...f,live_minute:liveMinutes.get(String(f.id))??null}));
  const finished=fixtures.length>=10&&fixtures.every(f=>['FINISHED','AWARDED'].includes(f.status)&&f.home_score!=null&&f.away_score!=null);
- return {ok:true,round:{...r,locked,revealed,finished},fixtures,players,available:locked?[]:data[3].results,doubleAvailable:!locked&&data[4].results[0].count===0,myPick:pmap.get(u.id)||null,overview,miniStandings,serverTime:now()};
+ return {ok:true,round:{...r,locked,revealed,finished},fixtures,players,available:locked?[]:data[5].results,doubleAvailable:!locked&&data[6].results[0].count===0,myPick:pmap.get(u.id)||null,overview,miniStandings,serverTime:now()};
 }
 async function calculateRanking(env,scope){
  const c=scopeRange(scope);
@@ -334,7 +342,7 @@ export async function handle(request,env){
  assert(!project||project.value===env.PROJECT_ID,'Pogresna baza za ovu instalaciju.',503);
  // Official 2026/27 PL round 10 starts on 6 Nov 2026 at 20:00 UTC (Everton-Coventry).
  // KZM locks picks two hours before kickoff. Clamp any stale or manually extended deadline.
- if(Number(env.SEASON||2026)===2026){
+ if(Number(env.SEASON||2026)===2026&&now()<Date.parse('2026-11-06T18:00:00Z')/1000){
   const maxDeadline=Date.parse('2026-11-06T18:00:00Z')/1000;
   await stmt(env,'UPDATE rounds SET deadline=? WHERE number=10 AND (deadline IS NULL OR deadline>?)',maxDeadline,maxDeadline).run();
  }
@@ -371,7 +379,12 @@ export async function handle(request,env){
  if(path==='/api/push/config'&&method==='GET')return json({ok:true,configured:pushConfigured(env),appId:pushConfigured(env)?env.ONESIGNAL_APP_ID:null});
  if(path==='/api/logout'&&method==='POST'){await stmt(env,'DELETE FROM sessions WHERE token_hash=?',await sha256(tokenFrom(request))).run();return json({ok:true},200,{'Set-Cookie':sessionCookie('',request,0)});}
  if(path==='/api/bootstrap'&&method==='GET')return json(await bootstrap(env,u));
- if(path==='/api/live/pulse'&&method==='POST'){await bodyJson(request);try{const result=await syncFootball(env,false);if(pushConfigured(env)&&!result.skipped)try{await processPush(env);}catch{}return json(result);}catch(e){return json({ok:true,mode:'degraded',skipped:true,error:String(e.message||e).slice(0,300)});}}
+ if(path==='/api/live/pulse'&&method==='POST'){await bodyJson(request);try{
+  // Every phone may request a live refresh, but the latest shared poll is global.
+  // The cron remains authoritative and clients fill only gaps, at most once per 25s.
+  const polled=await first(env,"SELECT value FROM meta WHERE key='last_live_poll'");
+  if(polled&&now()-Number(polled.value)<25)return json({ok:true,mode:'shared-poll',skipped:true});
+  const result=await syncFootball(env,false);if(pushConfigured(env)&&!result.skipped)try{await processPush(env);}catch{}return json(result);}catch(e){return json({ok:true,mode:'degraded',skipped:true,error:String(e.message||e).slice(0,300)});}}
  const roundMatch=path.match(/^\/api\/round\/(\d+)$/);
  if(roundMatch&&method==='GET')return json(await roundData(env,u,integer(Number(roundMatch[1]),1,38,'kolo'),url.searchParams.get('mini')!=='0'));
  if(path==='/api/pick'&&method==='POST'){
@@ -564,11 +577,15 @@ export default {
  return json({ok:false,error:message},status);
  }},
  async scheduled(event,env,ctx){ctx.waitUntil((async()=>{
- const maintenance=new Date(event?.scheduledTime??Date.now()).getUTCMinutes()%15===0;
+ const minute=new Date(event?.scheduledTime??Date.now()).getUTCMinutes();
+ const maintenance=minute%15===0;
  if(maintenance)await env.DB.batch([stmt(env,'DELETE FROM sessions WHERE expires_at<=unixepoch()'),stmt(env,'DELETE FROM rate_limits WHERE expires_at<=unixepoch()')]);
- try{await syncFootball(env,false);}catch{/* last_sync_error is persisted, no secrets in logs */}
+ let football;
+ try{football=await syncFootball(env,false);}catch{/* last_sync_error is persisted, no secrets in logs */}
  if(maintenance)try{await activateApprovedRegistrations(env);}catch{/* odobrena registracija ce se ponovno provjeriti na sljedecem odrzavanju ili loginu */}
- if(pushConfigured(env))try{await processPush(env);}catch{/* push se ponavlja na sljedecem cron prolazu; kljucevi se ne ispisuju */}
+ // Check reminders and unchanged finished rounds every five minutes outside live games.
+ // A successful live sync still triggers immediate push processing.
+ if(pushConfigured(env)&&(minute%5===0||football&&!football.skipped))try{await processPush(env);}catch{/* push se ponavlja na sljedecem cron prolazu; kljucevi se ne ispisuju */}
  })());}
 };
 

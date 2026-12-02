@@ -971,3 +971,49 @@ check('Login uses the device numeric keyboard without a duplicate on-screen keyp
  assert.match(login,/<button class="primary full" type="submit">PRIJAVA<\/button>/);
  assert(!html.includes('pin-keypad'));assert(!app.includes('dataset.pinKey'));assert(!css.includes('.pin-keypad'));
 });
+
+check('Closed rounds skip unavailable-team and DOUBLE queries, and read only their live minutes',async()=>{
+ const x=await fresh();
+ try{
+  x.env.DB.sqlite.exec("UPDATE rounds SET deadline=unixepoch()-20 WHERE number=1;INSERT OR REPLACE INTO meta(key,value) VALUES('live-minute:f1','67'),('live-minute:other','89');");
+  const queries=[],prepare=x.env.DB.prepare.bind(x.env.DB);
+  x.env.DB.prepare=sql=>{queries.push(sql);return prepare(sql);};
+  const r=await x.call('/round/1',{cookie:x.userCookie});
+  assert.equal(r.status,200);assert.equal(r.data.round.locked,true);
+  assert.deepEqual(r.data.available,[]);assert.equal(r.data.doubleAvailable,false);
+  assert.equal(r.data.fixtures[0].live_minute,67);
+  assert(!queries.some(q=>q.includes('FROM teams t WHERE NOT EXISTS')));
+  assert(!queries.some(q=>q.includes('FROM picks WHERE player_id=? AND cycle=? AND round_no<>? AND is_double=1')));
+  assert(queries.some(q=>q.includes("key IN (SELECT 'live-minute:'||id FROM fixtures WHERE round_no=?)")));
+  assert(!queries.some(q=>q.includes("key>='live-minute:' AND key<'live-minute;'")));
+ }finally{x.env.DB.close();}
+});
+check('Open rounds still calculate available teams and DOUBLE eligibility',async()=>{
+ const x=await fresh();
+ try{
+  const queries=[],prepare=x.env.DB.prepare.bind(x.env.DB);x.env.DB.prepare=sql=>{queries.push(sql);return prepare(sql);};
+  const r=await x.call('/round/1',{cookie:x.userCookie});
+  assert.equal(r.status,200);assert.equal(r.data.round.locked,false);assert.equal(r.data.doubleAvailable,true);
+  assert.equal(r.data.available.length,20);
+  assert(queries.some(q=>q.includes('FROM teams t WHERE NOT EXISTS')));
+ }finally{x.env.DB.close();}
+});
+check('Shared live poll skips full football sync when the scheduled poll is recent',async()=>{
+ const x=await fresh();
+ try{
+  x.env.DB.sqlite.exec("INSERT OR REPLACE INTO meta(key,value) VALUES('last_live_poll',CAST(unixepoch() AS TEXT))");
+  const queries=[],prepare=x.env.DB.prepare.bind(x.env.DB);x.env.DB.prepare=sql=>{queries.push(sql);return prepare(sql);};
+  const r=await x.call('/live/pulse',{cookie:x.userCookie,body:{}});
+  assert.equal(r.status,200);assert.equal(r.data.mode,'shared-poll');assert.equal(r.data.skipped,true);
+  assert(!queries.some(q=>q.includes('sync_lease')));
+ }finally{x.env.DB.close();}
+});
+check('Idle cron does not load all 20 teams just to check for live games',async()=>{
+ const x=await fresh();
+ try{
+  const queries=[],prepare=x.env.DB.prepare.bind(x.env.DB);x.env.DB.prepare=sql=>{queries.push(sql);return prepare(sql);};
+  const r=await syncFootball(x.env,false);
+  assert.equal(r.mode,'idle');
+  assert(!queries.some(q=>q.includes('SELECT * FROM teams')));
+ }finally{x.env.DB.close();}
+});

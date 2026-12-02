@@ -316,8 +316,13 @@ export async function syncFootball(env,manual=false){
  const lease=await s("UPDATE meta SET value=? WHERE key='sync_lease' AND CAST(value AS INTEGER)<? RETURNING value",String(now+90),now).first();
  assert(lease,'Sinkronizacija vec traje.');
  try{
-  const teams=(await s('SELECT * FROM teams').all()).results;
-  assert(teams.length===20,'Prvo uvezi 20 klubova i njihove stvarne osnovne bodove.');
+  // Load all 20 teams only when a weekly fixture import actually needs them.
+  // The 1-minute idle cron no longer fetches the whole team table.
+  let teams;
+  const scheduleTeams=async()=>{
+   if(!teams){teams=(await s('SELECT * FROM teams').all()).results;assert(teams.length===20,'Prvo uvezi 20 klubova i njihove stvarne osnovne bodove.');}
+   return teams;
+  };
 
   const lastScheduleRow=await s("SELECT value FROM meta WHERE key='last_schedule_sync'").first();
   const scheduleDue=manual||(weeklyScheduleWindow(now)&&(!lastScheduleRow||now-Number(lastScheduleRow.value)>=SCHEDULE_REFRESH_SECONDS-3600));
@@ -331,7 +336,7 @@ export async function syncFootball(env,manual=false){
      assert(!last||now-Number(last.value)>=120,'Ručno osvježavanje moguće je svake dvije minute.');
     }
     const raw=await fetchJson(env,`https://api.football-data.org/v4/competitions/PL/matches?season=${Number(env.SEASON||2026)}`,s,now);
-    const fixtures=await saveFootball(env,s,teams,raw.matches,{manual});
+    const fixtures=await saveFootball(env,s,await scheduleTeams(),raw.matches,{manual});
     const updates=[
      s("INSERT INTO meta(key,value) VALUES('last_schedule_sync',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",String(now)),
      s("INSERT INTO meta(key,value) VALUES('last_sync_source','football-data.org') ON CONFLICT(key) DO UPDATE SET value=excluded.value"),
