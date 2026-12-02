@@ -57,4 +57,23 @@ jobs:
               start=end-dt.timedelta(hours=hours)
               f='datetime_geq:"'+iso(start)+'",datetime_lt:"'+iso(end)+'",scriptName:"kzm-novi-d9ad28"'
               get('WORKER_KZM_LAST_'+str(hours)+'H','workersInvocationsAdaptive','requests errors',f)
+          # Fixed local-time comparison windows for the eight matches on 2 Dec.
+          cet=dt.timezone(dt.timedelta(hours=1))
+          def moment(hour,minute):
+              return dt.datetime(2026,12,2,hour,minute,tzinfo=cet).astimezone(dt.timezone.utc)
+          windows=[
+              ('PRE_MATCH',moment(19,30),moment(20,30)),
+              ('MATCH_2030_2130',moment(20,30),moment(21,30)),
+              ('MATCH_2130_2230',moment(21,30),moment(22,30)),
+              ('MATCH_2230_2330',moment(22,30),moment(23,30)),
+              ('MATCH_TOTAL_2030_2330',moment(20,30),moment(23,30))
+          ]
+          for label,start,stop in windows:
+              if end<stop:
+                  print(label+': pending until '+iso(stop))
+                  continue
+              f='datetime_geq:"'+iso(start)+'",datetime_lt:"'+iso(stop)+'",databaseId:"'+database+'"'
+              get('D1_KZM_'+label,'d1AnalyticsAdaptiveGroups','rowsRead rowsWritten',f)
+              w='datetime_geq:"'+iso(start)+'",datetime_lt:"'+iso(stop)+'",scriptName:"kzm-novi-d9ad28"'
+              get('WORKER_KZM_'+label,'workersInvocationsAdaptive','requests errors',w)
           PY
