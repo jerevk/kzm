@@ -1,4 +1,4 @@
-name: Read only encrypted analytics check
+name: Read only hourly Cloudflare D1 usage
 on:
   push:
     branches: [diagnostics/usage-20261201]
@@ -10,57 +10,48 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Read Cloudflare analytics without modifying resources
+      - name: Fetch aggregate read-only metrics
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
         run: |
           set -euo pipefail
-          cat > "$RUNNER_TEMP/usage-public.pem" <<'PEM'
-          -----BEGIN PUBLIC KEY-----
-          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEArLbsu18aF12+isimFjtX
-          REcc9H7p8zokPJfm3q+A71lgQaCVVvslYhKtGwDuOLLDPeJKauD7PNqu3uLzth4M
-          IcyBPEaG2hTYmXFXVsFuUMyLMYa9CjcrFlfB615y5MglIUyeObVXYQdEVBwIdU0+
-          avP03JSbUQ0pICcPswzntHMujVIhZ2aVoVT6gAVko0qlRvZUf6cV2vdnRmAezhQw
-          nOms3r83dJOeEk0Q/SuSCHT0SzdgIvuS2Sk2vSJ6yorcTO5kvV3aO4PsBTGMxP3L
-          cN5sg3hzNECphBs4tEBn6XsxumNa3IsauKVjc+I97celEXxGA0ocEp+Nk741BFMp
-          sFuJsNRyZ1p5LHbkd4unDGe1VNhN4i4d+goPWQFP8zvXNzRnBMshsiQJJKBKtygD
-          AuCDto0i4HHSMPZastM365YZkvzAwJ1wZFRJE2fjLw+cegc+m9zQdteRMW0uCWpI
-          eeSp8A0tQidQWSTNkGOGt6aXko07A/gBeyx2XxgYd/4HAgMBAAE=
-          -----END PUBLIC KEY-----
-          PEM
           python3 - <<'PY'
-          import datetime as d, json, os, urllib.request, urllib.error, subprocess, base64, zlib
-          token=os.environ.get("CLOUDFLARE_API_TOKEN","")
-          now=d.datetime.now(d.timezone.utc)
-          cut=d.datetime.fromisoformat("2026-12-01T17:39:00+00:00")
-          end=now.replace(second=0,microsecond=0)-d.timedelta(minutes=5)
-          before=cut-d.timedelta(hours=1)
-          account="b055478d1b312f96b178fb0d7b1c9fb6"
-          db="2f803839-6e9d-47ac-93a0-5d7412c0ec83"
-          report={"utc":now.isoformat(),"cut":cut.isoformat(),"end":end.isoformat(),"before":before.isoformat()}
-          def fetch(label,selection):
-              if not token:
-                  report[label]={"error":"No deployment token available"};return
-              q='{viewer{accounts(filter:{accountTag:"'+account+'"}){'+selection+'}}}'
-              req=urllib.request.Request("https://api.cloudflare.com/client/v4/graphql",data=json.dumps({"query":q}).encode(),headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"})
+          import datetime as dt,json,os,urllib.request,urllib.error
+          token=os.environ.get('CLOUDFLARE_API_TOKEN','')
+          account='b055478d1b312f96b178fb0d7b1c9fb6'
+          database='2f803839-6e9d-47ac-93a0-5d7412c0ec83'
+          now=dt.datetime.now(dt.timezone.utc)
+          end=now.replace(second=0,microsecond=0)-dt.timedelta(minutes=3)
+          def iso(v):return v.isoformat().replace('+00:00','Z')
+          def get(label,source,selection,filter_value):
+              query='{viewer{accounts(filter:{accountTag:"'+account+'"}){'+source+'(limit:10,filter:{'+filter_value+'}){sum{'+selection+'}}}}'
+              req=urllib.request.Request('https://api.cloudflare.com/client/v4/graphql',data=json.dumps({'query':query}).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'})
               try:
-                  with urllib.request.urlopen(req,timeout=20) as resp:
-                      report[label]=json.load(resp)
-              except urllib.error.HTTPError as e:
-                  report[label]={"http":e.code}
-              except Exception as e:
-                  report[label]={"error":type(e).__name__}
-          def interval(start,stop):
-              return 'datetime_geq:"'+start.isoformat().replace("+00:00","Z")+'",datetime_lt:"'+stop.isoformat().replace("+00:00","Z")+'"'
-          for label,start,stop in [("BEFORE",before,cut),("AFTER_FIRST_HOUR",cut,cut+d.timedelta(hours=1)),("LAST_HOUR",end-d.timedelta(hours=1),end),("AFTER_TOTAL",cut,end)]:
-              filt=interval(start,stop)+',databaseId:"'+db+'"'
-              fetch(label,'d1AnalyticsAdaptiveGroups(limit:100,filter:{'+filt+'}){sum{rowsRead rowsWritten readQueries writeQueries}}')
-              fetch("WORKER_"+label,'workersInvocationsAdaptive(limit:1,filter:{'+interval(start,stop)+',scriptName:"kzm-novi-d9ad28"}){sum{requests errors}}')
-          dates='date_geq:"'+str(now.date()-d.timedelta(days=2))+'",date_leq:"'+str(now.date())+'"'
-          fetch("D1_KZM",'d1AnalyticsAdaptiveGroups(limit:100,filter:{'+dates+',databaseId:"'+db+'"},orderBy:[date_ASC]){dimensions{date} sum{rowsRead rowsWritten readQueries writeQueries}}')
-          data=zlib.compress(json.dumps(report,separators=(",",":")).encode())
-          for offset in range(0,len(data),280):
-              chunk=data[offset:offset+280]
-              cipher=subprocess.check_output(["openssl","pkeyutl","-encrypt","-pubin","-inkey",os.environ["RUNNER_TEMP"]+"/usage-public.pem","-pkeyopt","rsa_padding_mode:oaep","-pkeyopt","rsa_oaep_md:sha256"],input=chunk)
-              print("ENCRYPTED_REPORT_"+str(offset//280)+" "+base64.b64encode(cipher).decode(),flush=True)
+                  with urllib.request.urlopen(req,timeout=20) as res: response=json.load(res)
+                  errors=response.get('errors') or []
+                  if errors:
+                      print(label+' unavailable: '+json.dumps([{'message':str(e.get('message'))[:180],'code':e.get('extensions',{}).get('code')} for e in errors]))
+                      return
+                  groups=(response.get('data') or {}).get('viewer',{}).get('accounts') or []
+                  records=groups[0].get(source) if groups else []
+                  if not isinstance(records,list):records=[]
+                  totals={}
+                  for item in records:
+                      for k,v in (item.get('sum') or {}).items():
+                          if isinstance(v,(float,int)):totals[k]=totals.get(k,0)+v
+                  print(label+': '+json.dumps(totals,sort_keys=True))
+              except urllib.error.HTTPError as error:
+                  print(label+' HTTP '+str(error.code))
+              except Exception as error:
+                  print(label+' error '+type(error).__name__)
+          print('REPORT_UTC '+iso(now))
+          for hours in [1,2,24]:
+              start=end-dt.timedelta(hours=hours)
+              f='datetime_geq:"'+iso(start)+'",datetime_lt:"'+iso(end)+'",databaseId:"'+database+'"'
+              get('D1_KZM_LAST_'+str(hours)+'H','d1AnalyticsAdaptiveGroups','rowsRead rowsWritten',f)
+          for hours in [1,24]:
+              start=end-dt.timedelta(hours=hours)
+              f='datetime_geq:"'+iso(start)+'",datetime_lt:"'+iso(end)+'",scriptName:"kzm-novi-d9ad28"'
+              get('WORKER_KZM_LAST_'+str(hours)+'H','workersInvocationsAdaptive','requests errors',f)
           PY
