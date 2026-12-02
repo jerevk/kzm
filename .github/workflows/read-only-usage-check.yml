@@ -50,6 +50,9 @@ jobs:
               start=end-dt.timedelta(hours=hours)
               f='datetime_geq:"'+iso(start)+'",datetime_lt:"'+iso(end)+'",databaseId:"'+database+'"'
               get('D1_KZM_LAST_'+str(hours)+'H','d1AnalyticsAdaptiveGroups','rowsRead rowsWritten',f)
+          day_start=dt.datetime.combine(end.date(),dt.time.min,dt.timezone.utc)
+          today_filter='datetime_geq:"'+iso(day_start)+'",datetime_lt:"'+iso(end)+'",databaseId:"'+database+'"'
+          get('D1_KZM_TODAY_UTC','d1AnalyticsAdaptiveGroups','rowsRead rowsWritten',today_filter)
           for hours in [1,24]:
               start=end-dt.timedelta(hours=hours)
               f='datetime_geq:"'+iso(start)+'",datetime_lt:"'+iso(end)+'",scriptName:"kzm-novi-d9ad28"'
