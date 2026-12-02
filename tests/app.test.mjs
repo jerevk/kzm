@@ -1017,3 +1017,28 @@ check('Idle cron does not load all 20 teams just to check for live games',async(
   assert(!queries.some(q=>q.includes('SELECT * FROM teams')));
  }finally{x.env.DB.close();}
 });
+
+check('Shared live poll version changes when a pick is saved or football sync changes',async()=>{
+ const x=await fresh();
+ try{
+  x.env.DB.sqlite.exec("INSERT OR REPLACE INTO meta(key,value) VALUES('last_live_poll',CAST(unixepoch() AS TEXT))");
+  const a=await x.call('/live/pulse',{cookie:x.userCookie,body:{}});
+  assert.equal(a.status,200);assert.equal(a.data.mode,'shared-poll');assert.equal(typeof a.data.revision,'string');
+  const same=await x.call('/live/pulse',{cookie:x.userCookie,body:{}});
+  assert.equal(same.data.revision,a.data.revision);
+  assert.equal((await x.call('/pick',{cookie:x.userCookie,body:{round:1,teamId:'t1',double:false}})).status,200);
+  const updated=await x.call('/live/pulse',{cookie:x.userCookie,body:{}});
+  assert.notEqual(updated.data.revision,a.data.revision);
+  x.env.DB.sqlite.exec("UPDATE meta SET value='revision-test' WHERE key='ranking_source_version'");
+  const updated2=await x.call('/live/pulse',{cookie:x.userCookie,body:{}});
+  assert.notEqual(updated2.data.revision,updated.data.revision);
+ }finally{x.env.DB.close();}
+});
+check('Live UI only skips unchanged refreshes and always rechecks every 90 seconds',()=>{
+ const app=fs.readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
+ assert(app.includes('lastLiveUiRevision'));
+ assert(app.includes('context===lastLiveUiContext'));
+ assert(app.includes('Date.now()-lastLiveUiFull<90000'));
+ assert(app.includes('if(unchanged)return;'));
+ assert(app.includes('await load(state.view,true)'));
+});

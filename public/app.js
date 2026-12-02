@@ -242,6 +242,7 @@ function liveWindowOpen(){
  const now=Math.floor(Date.now()/1000);
  return (state.roundData?.fixtures||[]).some(f=>Number(f.manual_score)!==1&&Number(f.kickoff)>0&&Number(f.kickoff)<=now&&Number(f.kickoff)>=now-3*60*60&&!['FINISHED','AWARDED','POSTPONED','CANCELLED'].includes(String(f.status||'').toUpperCase()));
 }
+let lastLiveUiRevision=null,lastLiveUiContext='',lastLiveUiFull=0;
 async function liveRefreshTick(force=false){
  if(document.visibilityState==='hidden'||!state.boot||state.busy||state.liveRefreshing)return;
  if(!['round','results','mine','stats','standings','admin'].includes(state.view))return;
@@ -256,9 +257,18 @@ async function liveRefreshTick(force=false){
  state.liveRefreshing=true;
  try{
   if(activeLive){
-   try{await api('/live/pulse',{});}catch(e){console.warn('KZM live pulse:',e?.message||e);}
+   const context=[state.view,state.round,state.scope,state.selectedSeason].join(':');
+   try{
+    const pulse=await api('/live/pulse',{});
+    // Scores, minutes and pick audits are globally versioned. No need to fetch and
+    // re-render hundreds of rows on every player's 15-second tick when unchanged.
+    const unchanged=!force&&pulse.revision&&pulse.revision===lastLiveUiRevision&&context===lastLiveUiContext&&Date.now()-lastLiveUiFull<90000;
+    lastLiveUiRevision=pulse.revision||null;lastLiveUiContext=context;
+    if(unchanged)return;
+   }catch(e){console.warn('KZM live pulse:',e?.message||e);}
   }
   await load(state.view,true);
+  if(activeLive)lastLiveUiFull=Date.now();
  }finally{state.liveRefreshing=false;}
 }
 setInterval(liveRefreshTick,15000);

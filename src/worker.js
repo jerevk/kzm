@@ -322,6 +322,14 @@ async function adminPanel(env){
   sourceRaceRezultatiError:race.rezultatiError
  };
 }
+// One cheap version stamp lets all clients avoid re-fetching unchanged full standings.
+async function liveUiRevision(env){
+ const stamp=await first(env,`SELECT
+  (SELECT value FROM meta WHERE key='last_sync') AS live,
+  (SELECT value FROM meta WHERE key='ranking_source_version') AS ranking,
+  (SELECT MAX(id) FROM audit) AS audit`);
+ return JSON.stringify([stamp?.live??null,stamp?.ranking??null,stamp?.audit??null]);
+}
 async function standings(env){
  const teams=await all(env,'SELECT id,name FROM teams ORDER BY name');
  const fixtures=await all(env,"SELECT * FROM fixtures WHERE status IN('FINISHED','AWARDED') AND home_score IS NOT NULL");
@@ -383,8 +391,8 @@ export async function handle(request,env){
   // Every phone may request a live refresh, but the latest shared poll is global.
   // The cron remains authoritative and clients fill only gaps, at most once per 25s.
   const polled=await first(env,"SELECT value FROM meta WHERE key='last_live_poll'");
-  if(polled&&now()-Number(polled.value)<25)return json({ok:true,mode:'shared-poll',skipped:true});
-  const result=await syncFootball(env,false);if(pushConfigured(env)&&!result.skipped)try{await processPush(env);}catch{}return json(result);}catch(e){return json({ok:true,mode:'degraded',skipped:true,error:String(e.message||e).slice(0,300)});}}
+  if(polled&&now()-Number(polled.value)<25)return json({ok:true,mode:'shared-poll',skipped:true,revision:await liveUiRevision(env)});
+  const result=await syncFootball(env,false);if(pushConfigured(env)&&!result.skipped)try{await processPush(env);}catch{}return json({...result,revision:await liveUiRevision(env)});}catch(e){return json({ok:true,mode:'degraded',skipped:true,error:String(e.message||e).slice(0,300)});}}
  const roundMatch=path.match(/^\/api\/round\/(\d+)$/);
  if(roundMatch&&method==='GET')return json(await roundData(env,u,integer(Number(roundMatch[1]),1,38,'kolo'),url.searchParams.get('mini')!=='0'));
  if(path==='/api/pick'&&method==='POST'){
