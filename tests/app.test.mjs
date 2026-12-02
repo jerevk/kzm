@@ -1029,7 +1029,7 @@ check('Shared live poll version changes when a pick is saved or football sync ch
   assert.equal((await x.call('/pick',{cookie:x.userCookie,body:{round:1,teamId:'t1',double:false}})).status,200);
   const updated=await x.call('/live/pulse',{cookie:x.userCookie,body:{}});
   assert.notEqual(updated.data.revision,a.data.revision);
-  x.env.DB.sqlite.exec("UPDATE meta SET value='revision-test' WHERE key='ranking_source_version'");
+  x.env.DB.sqlite.exec("INSERT INTO meta(key,value) VALUES('ranking_source_version','revision-test') ON CONFLICT(key) DO UPDATE SET value=excluded.value");
   const updated2=await x.call('/live/pulse',{cookie:x.userCookie,body:{}});
   assert.notEqual(updated2.data.revision,updated.data.revision);
  }finally{x.env.DB.close();}
